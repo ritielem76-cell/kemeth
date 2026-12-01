@@ -175,18 +175,26 @@ export function Home() {
       {/* Dinheiro */}
       <section aria-label="Resumo financeiro">
         {hasFinance ? (
-          <div className="stats">
-            <button className="stat" style={{ textAlign: 'left' }} onClick={() => go('finance')}>
-              <div className="label">Disponível agora</div>
-              <div className={'value' + (summary.availableCents < 0 ? ' neg' : '')}>{formatBRL(summary.availableCents)}</div>
-            </button>
-            <button className="stat" style={{ textAlign: 'left' }} onClick={() => go('finance')}>
-              <div className="label">Sobra no fim do mês</div>
-              <div className={'value' + (summary.leftoverCents < 0 ? ' neg' : '')}>{formatBRL(summary.leftoverCents)}</div>
+          <div className="card">
+            <button className="card-link" onClick={() => go('finance')} aria-label="Abrir finanças">
+              <div className="stats" style={{ gap: 16 }}>
+                <div>
+                  <div className="eyebrow">Disponível agora</div>
+                  <div className={'value' + (summary.availableCents < 0 ? ' neg' : '')} style={{ fontSize: 20, fontWeight: 700 }}>
+                    {formatBRL(summary.availableCents)}
+                  </div>
+                </div>
+                <div>
+                  <div className="eyebrow">Sobra no fim do mês</div>
+                  <div className={'value' + (summary.leftoverCents < 0 ? ' neg' : '')} style={{ fontSize: 20, fontWeight: 700 }}>
+                    {formatBRL(summary.leftoverCents)}
+                  </div>
+                </div>
+              </div>
             </button>
             {soon.length > 0 && (
-              <div className="stat wide">
-                <div className="label">Contas nos próximos 7 dias</div>
+              <div style={{ marginTop: 14, paddingTop: 10, borderTop: '1px solid var(--line)' }}>
+                <div className="eyebrow">Contas nos próximos 7 dias</div>
                 <div className="list">
                   {soon.slice(0, 3).map((b) => (
                     <div key={b.id} className="row" style={{ minHeight: 44 }}>

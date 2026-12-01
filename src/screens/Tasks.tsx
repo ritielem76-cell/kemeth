@@ -79,7 +79,7 @@ export function Tasks() {
       <header className="screen-head">
         <div>
           <h1>Tarefas</h1>
-          <div className="sub">A estrela marca as prioridades de hoje (até {MAX_DAILY_FOCUS}).</div>
+          <div className="sub">Estrela = prioridade de hoje (até {MAX_DAILY_FOCUS}).</div>
         </div>
       </header>
 

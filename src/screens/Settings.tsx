@@ -5,7 +5,7 @@ import type { Settings } from '../db/types';
 import { useApp, useNow } from '../context';
 import { Icon } from '../components/Icon';
 import { Field, Segmented, Sheet, useToast } from '../components/ui';
-import { downloadJSON, exportData, importData } from '../lib/backup';
+import { describeBackup, downloadJSON, exportData, importData, validateBackup } from '../lib/backup';
 
 export async function saveSettings(patch: Partial<Omit<Settings, 'id'>>) {
   const cur = (await db.settings.get('main')) ?? { id: 'main' as const, theme: 'auto' as const };
@@ -30,13 +30,26 @@ export function SettingsSheet() {
   async function doImport(file: File) {
     setError('');
     try {
-      const json = JSON.parse(await file.text());
-      if (!confirm('Restaurar este backup vai substituir TODOS os dados atuais deste aparelho. Continuar?')) return;
-      await importData(db, json);
+      let json: unknown;
+      try {
+        json = JSON.parse(await file.text());
+      } catch {
+        throw new Error('Não foi possível ler o arquivo. Escolha um arquivo .json de backup do Kemeth.');
+      }
+      const backup = validateBackup(json, db);
+      const ok = confirm(
+        `Este backup contém: ${describeBackup(backup)}.\n\n` +
+          'Restaurar vai SUBSTITUIR todos os dados atuais deste aparelho. ' +
+          'Antes, uma cópia dos dados atuais será salva em Downloads. Continuar?',
+      );
+      if (!ok) return;
+      // cópia de segurança do estado atual, para poder voltar atrás
+      downloadJSON(await exportData(db), `kemeth-antes-de-restaurar-${date}.json`);
+      await importData(db, backup);
       toast({ text: 'Backup restaurado.' });
       close();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Não foi possível ler o arquivo.');
+      setError(e instanceof Error ? e.message : 'Não foi possível restaurar.');
     }
   }
 
@@ -68,7 +81,7 @@ export function SettingsSheet() {
         <section className="card">
           <h2>Backup</h2>
           <p className="muted small" style={{ marginTop: 0 }}>
-            Seus dados ficam só neste celular. Salve uma cópia de vez em quando (por exemplo, no Google Drive ou enviando para o seu e-mail).
+            Seus dados ficam só neste celular. O backup guarda tudo: finanças, contas, tarefas, rotina e configurações. Salve uma cópia de vez em quando (por exemplo, no Google Drive ou enviando para o seu e-mail).
             {settings?.lastBackupAt && <> Último backup: {new Date(settings.lastBackupAt).toLocaleDateString('pt-BR')}.</>}
           </p>
           <div className="btn-row">

@@ -25,10 +25,15 @@ export function addDays(s: ISODate, days: number): ISODate {
 
 /** Soma meses mantendo o dia; se o mês for mais curto, usa o último dia (31/01 → 28/02). */
 export function addMonths(s: ISODate, months: number): ISODate {
-  const [y, m, d] = s.split('-').map(Number);
+  return addMonthsOnDay(s, months, Number(s.slice(8, 10)));
+}
+
+/** Mesma data no mês seguinte (ou `months` depois), usando `day` como dia desejado e limitando ao fim do mês. */
+export function addMonthsOnDay(s: ISODate, months: number, day: number): ISODate {
+  const [y, m] = s.split('-').map(Number);
   const target = new Date(y, m - 1 + months, 1);
   const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
-  target.setDate(Math.min(d, lastDay));
+  target.setDate(Math.min(day, lastDay));
   return toISODate(target);
 }
 

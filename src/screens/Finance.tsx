@@ -70,14 +70,13 @@ export function Finance() {
               Depois de pagar o que está registrado, sobra{' '}
               <strong className={s.leftoverCents < 0 ? 'neg' : 'pos'}>{formatBRL(s.leftoverCents)}</strong> no fim do mês.
             </div>
+            <div className="figures">
+              <div><div className="label">Recebi no mês</div><div className="value">{formatBRL(s.receivedCents)}</div></div>
+              <div><div className="label">Gastei no mês</div><div className="value">{formatBRL(s.spentCents)}</div></div>
+              <div><div className="label">Falta pagar</div><div className="value">{formatBRL(s.toPayCents)}</div></div>
+              <div><div className="label">Ainda vou receber</div><div className="value">{formatBRL(s.expectedIncomeCents)}</div></div>
+            </div>
           </section>
-
-          <div className="stats">
-            <div className="stat"><div className="label">Recebi no mês</div><div className="value">{formatBRL(s.receivedCents)}</div></div>
-            <div className="stat"><div className="label">Gastei no mês</div><div className="value">{formatBRL(s.spentCents)}</div></div>
-            <div className="stat"><div className="label">Falta pagar</div><div className="value">{formatBRL(s.toPayCents)}</div></div>
-            <div className="stat"><div className="label">Ainda vou receber</div><div className="value">{formatBRL(s.expectedIncomeCents)}</div></div>
-          </div>
 
           <div className="btn-row">
             <button className="btn soft" onClick={() => open({ kind: 'tx', type: 'expense' })}><Icon name="arrowDown" size={20} /> Gasto</button>

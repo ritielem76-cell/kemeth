@@ -18,6 +18,7 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
     isMobile: true,
     hasTouch: true,
     locale: 'pt-BR',
+    timezoneId: 'America/Sao_Paulo',
     colorScheme: 'light',
     acceptDownloads: true,
   });
@@ -25,6 +26,14 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push('console: ' + m.text()));
+  // privacidade: o app não deve falar com nenhum servidor além do próprio endereço
+  const external = new Set();
+  page.on('request', (r) => {
+    const url = r.url();
+    if (/^(blob|data|chrome|about):/.test(url)) return;
+    const host = url.replace(/^\w+:\/\//, '').split(/[/:?#]/)[0];
+    if (!['localhost', '127.0.0.1'].includes(host)) external.add(url.slice(0, 80));
+  });
   const shot = (name) => page.screenshot({ path: path.join(OUT, name + '.png'), fullPage: true });
   const step = (s) => console.log('→', s);
   const sheet = () => page.locator('.sheet');
@@ -80,7 +89,7 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   await page.waitForSelector('text=R$ 1.400,10'); // disponível depois de pagar
 
   step('Tarefas');
-  await page.getByRole('button', { name: 'Tarefas' }).click();
+  await page.getByRole('button', { name: 'Tarefas', exact: true }).click();
   for (const t of ['Escrever relatório do DEPCER', 'Ler texto da aula', 'Responder e-mails']) {
     await page.getByLabel('Nova tarefa rápida').fill(t);
     await page.getByLabel('Nova tarefa rápida').press('Enter');
@@ -98,7 +107,7 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   await shot('03-tarefas');
 
   step('Rotina');
-  await page.getByRole('button', { name: 'Rotina' }).click();
+  await page.getByRole('button', { name: 'Rotina', exact: true }).click();
   await page.getByRole('button', { name: 'Bloco', exact: true }).click();
   await sheet().getByRole('button', { name: 'Trabalho' }).click();
   await sheet().getByLabel('Início').fill('08:00');
@@ -126,7 +135,7 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   await sheet().getByRole('button', { name: 'Fechar' }).click();
 
   step('Tela inicial completa');
-  await page.getByRole('button', { name: 'Hoje' }).click();
+  await page.getByRole('button', { name: 'Hoje', exact: true }).click();
   await page.waitForSelector('text=Escrever relatório do DEPCER');
   await shot('06-inicio');
 
@@ -154,15 +163,41 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   step('Tema escuro');
   await page.getByRole('button', { name: 'Ajustes e backup' }).click();
   await sheet().getByRole('button', { name: 'Escuro' }).click();
-  step('Backup');
+  step('Backup: exportar');
   const [download] = await Promise.all([page.waitForEvent('download'), sheet().getByRole('button', { name: 'Exportar' }).click()]);
   const file = await download.path();
   const backup = JSON.parse(require('fs').readFileSync(file, 'utf8'));
-  if (backup.app !== 'kemeth' || backup.data.tasks.length !== 3) throw new Error('backup inesperado: ' + JSON.stringify(backup.data.tasks.map((t) => t.title)));
+  const counts = Object.fromEntries(Object.entries(backup.data).map(([k, v]) => [k, v.length]));
+  const expected = { tasks: 3, bills: 2, transactions: 3, blocks: 2, settings: 1 };
+  for (const [k, n] of Object.entries(expected)) {
+    if (counts[k] !== n) throw new Error(`backup inesperado em ${k}: ${JSON.stringify(counts)}`);
+  }
+  if (backup.data.settings[0].theme !== 'dark' || backup.data.settings[0].sleepTime !== '23:30') throw new Error('configurações fora do backup');
   await sheet().getByRole('button', { name: 'Fechar' }).click();
+
+  step('Backup: apagar uma tarefa e restaurar');
+  await page.getByRole('button', { name: 'Tarefas', exact: true }).click();
+  await page.getByText('Responder e-mails').click();
+  await sheet().getByRole('button', { name: 'Apagar' }).click();
+  await page.waitForSelector('text=Responder e-mails', { state: 'detached' });
+  await page.getByRole('button', { name: 'Hoje', exact: true }).click();
+  await page.getByRole('button', { name: 'Ajustes e backup' }).click();
+  let dialogText = '';
+  page.once('dialog', (d) => { dialogText = d.message(); d.accept(); });
+  const safetyCopy = page.waitForEvent('download');
+  await sheet().locator('input[type=file]').setInputFiles(file);
+  const safety = await safetyCopy;
+  if (!safety.suggestedFilename().startsWith('kemeth-antes-de-restaurar')) throw new Error('cópia de segurança não foi baixada');
+  if (!dialogText.includes('3 tarefas')) throw new Error('resumo do backup ausente: ' + dialogText);
+  await page.waitForSelector('text=Backup restaurado.');
+  await page.getByRole('button', { name: 'Tarefas', exact: true }).click();
+  await page.waitForSelector('text=Responder e-mails');
+  await page.getByRole('button', { name: 'Hoje', exact: true }).click();
   await page.waitForTimeout(300);
   await shot('09-inicio-escuro');
-  await page.getByRole('button', { name: 'Finanças' }).click();
+  await page.getByRole('button', { name: 'Finanças', exact: true }).click();
+  await page.waitForSelector('text=Disponível agora', { timeout: 3000 }); // dados restaurados aparecem
+  await page.waitForSelector('text=R$ 1.400,10');
   await shot('10-financas-escuro');
 
   step('Botão voltar do Android fecha a folha');
@@ -178,7 +213,17 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   await ctx.setOffline(true);
   await page.reload();
   await page.waitForSelector('text=O que realmente importa hoje?', { timeout: 5000 });
+  step('Fonte Atkinson Hyperlegible carregada sem internet');
+  const font = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const loaded = [...document.fonts].filter((f) => f.family.includes('Atkinson Hyperlegible') && f.status === 'loaded');
+    return { loaded: loaded.map((f) => f.weight), check: document.fonts.check('17px "Atkinson Hyperlegible"'), body: getComputedStyle(document.body).fontFamily };
+  });
+  console.log('   fonte:', JSON.stringify(font));
+  if (!font.check || !font.loaded.includes('400') || !font.loaded.includes('700')) throw new Error('fonte não carregou offline');
   await ctx.setOffline(false);
+  if (external.size) throw new Error('requisições externas: ' + [...external].join(', '));
+  console.log('   nenhuma requisição para fora do app');
 
   await browser.close();
   if (errors.length) {

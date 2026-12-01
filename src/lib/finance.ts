@@ -1,5 +1,5 @@
 import type { Bill, ISODate, Transaction } from '../db/types';
-import { addDays, monthBounds, addMonths } from './dates';
+import { addDays, monthBounds, addMonths, addMonthsOnDay } from './dates';
 
 /**
  * Cálculos financeiros puros (sem acesso ao banco), para serem testáveis.
@@ -39,7 +39,11 @@ export function monthSummary(txs: Transaction[], bills: Bill[], ref: ISODate): M
   const expectedIncomeCents = sum(pending.filter((t) => t.type === 'income').map((t) => t.amountCents));
   const plannedExpenses = sum(pending.filter((t) => t.type === 'expense').map((t) => t.amountCents));
 
-  const openBills = sum(bills.filter((b) => !b.paidAt && b.dueDate <= end).map((b) => b.amountCents));
+  // Uma conta conta como "em aberto" na data de referência se não estava paga até ela
+  // (importa ao consultar meses passados: a conta paga depois ainda estava em aberto).
+  const openBills = sum(
+    bills.filter((b) => (!b.paidAt || b.paidAt > ref) && b.dueDate <= end).map((b) => b.amountCents),
+  );
   const toPayCents = openBills + plannedExpenses;
 
   return {
@@ -91,15 +95,17 @@ export function spendingByCategory(txs: Transaction[], ref: ISODate): CategoryRo
     .sort((a, b) => b.cents - a.cents);
 }
 
-/** Próxima ocorrência de uma conta mensal. */
+/** Próxima ocorrência de uma conta mensal, mantendo o dia de vencimento original. */
 export function nextMonthlyBill(bill: Bill): Omit<Bill, 'id'> {
+  const dueDay = bill.dueDay ?? Number(bill.dueDate.slice(8, 10));
   return {
     name: bill.name,
     amountCents: bill.amountCents,
     category: bill.category,
     recurrence: 'monthly',
+    dueDay,
     notes: bill.notes,
-    dueDate: addMonths(bill.dueDate, 1),
+    dueDate: addMonthsOnDay(bill.dueDate, 1, dueDay),
     createdAt: Date.now(),
   };
 }

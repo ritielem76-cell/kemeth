@@ -49,12 +49,25 @@ Decisões:
 - **Mover um bloco recorrente** cria um bloco avulso e marca só aquela ocorrência como movida.
 - Fonte **Atkinson Hyperlegible** (alta legibilidade), embutida para uso offline.
 
+## Garantias verificadas por testes
+
+- **Backup completo**: exporta automaticamente *todas* as tabelas do banco (um teste falha se
+  alguma ficar de fora), restaura tudo idêntico, mostra um resumo antes, baixa uma cópia dos
+  dados atuais antes de substituir e não altera nada se a restauração falhar no meio.
+- **Fonte offline**: Atkinson Hyperlegible (400 e 700) é empacotada no app e guardada pelo
+  service worker; o teste ponta a ponta confirma que ela carrega sem internet.
+- **Privacidade**: o teste ponta a ponta falha se o app fizer qualquer requisição externa.
+- **Cálculos financeiros**: cenários específicos (saldo negativo, contas atrasadas, virada de
+  ano, contas do dia 31, ano bissexto, histórico de meses passados…) e 2.000 cenários
+  aleatórios comparados a uma implementação de referência independente.
+- Testes rodam no fuso **America/Sao_Paulo**.
+
 ## Desenvolvimento
 
 ```bash
 npm install
 npm run dev        # servidor de desenvolvimento
-npm test           # testes da lógica (Vitest)
+npm test           # 70 testes da lógica (Vitest, fuso de Brasília)
 npm run build      # build de produção em dist/
 npx vite preview --port 4173 &  npm run e2e   # teste ponta a ponta em tela de celular
 ```

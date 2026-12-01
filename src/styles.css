@@ -101,7 +101,6 @@ button { cursor: pointer; }
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 18px;
-  box-shadow: var(--shadow);
 }
 .card h2 { margin: 0 0 12px; font-size: 18px; font-weight: 700; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
@@ -245,7 +244,9 @@ textarea.input { min-height: 88px; resize: vertical; }
   border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 2px;
   font-size: 13px; font-weight: 700; color: var(--muted); height: 100%; justify-content: center;
 }
-.nav button[aria-current='page'] { color: var(--accent); }
+.nav button .pill { display: flex; align-items: center; justify-content: center; width: 60px; height: 32px; border-radius: 99px; }
+.nav button[aria-current='page'] { color: var(--text); }
+.nav button[aria-current='page'] .pill { background: var(--accent-soft); color: var(--accent); }
 .nav .add {
   width: 56px; height: 56px; border-radius: 999px; margin: 0 auto;
   background: var(--accent); color: var(--accent-text); box-shadow: var(--shadow);
@@ -343,3 +344,9 @@ details[open] > summary::before { transform: rotate(90deg); }
 .step { display: flex; align-items: center; gap: 8px; }
 .step .input { min-height: 44px; padding: 8px 12px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* Números agrupados dentro de um único cartão (menos caixas na tela) */
+.figures { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.figures .label { font-size: 14px; color: var(--muted); }
+.figures .value { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.card-link { all: unset; display: block; cursor: pointer; }

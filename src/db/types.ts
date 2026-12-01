@@ -38,6 +38,11 @@ export interface Bill {
   category: string;
   /** Contas mensais geram a do mês seguinte quando são pagas. */
   recurrence: 'none' | 'monthly';
+  /**
+   * Dia do mês de referência para contas mensais (1–31). Evita que uma conta do dia 31
+   * "escorregue" para 28 depois de fevereiro: 31/01 → 28/02 → 31/03.
+   */
+  dueDay?: number;
   paidAt?: ISODate;
   /** Conta do mês seguinte gerada automaticamente ao pagar esta (para desfazer). */
   nextBillId?: number;

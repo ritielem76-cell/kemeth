@@ -92,7 +92,7 @@ export default function App() {
           <div className="nav-inner">
             {TABS.slice(0, 2).map((t) => (
               <button key={t.tab} aria-current={tab === t.tab ? 'page' : undefined} onClick={() => go(t.tab)}>
-                <Icon name={t.icon} />
+                <span className="pill"><Icon name={t.icon} /></span>
                 {t.label}
               </button>
             ))}
@@ -103,7 +103,7 @@ export default function App() {
             </div>
             {TABS.slice(2).map((t) => (
               <button key={t.tab} aria-current={tab === t.tab ? 'page' : undefined} onClick={() => go(t.tab)}>
-                <Icon name={t.icon} />
+                <span className="pill"><Icon name={t.icon} /></span>
                 {t.label}
               </button>
             ))}

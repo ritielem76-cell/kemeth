@@ -324,7 +324,14 @@ export function BillSheet({ bill }: { bill?: Bill }) {
     const cents = parseBRL(amount);
     if (!name.trim()) return setError('Dê um nome para a conta.');
     if (!cents) return setError('Digite um valor válido, por exemplo 89,90.');
-    const data = { name: name.trim(), amountCents: cents, dueDate, category, recurrence: monthly ? ('monthly' as const) : ('none' as const) };
+    const data = {
+      name: name.trim(),
+      amountCents: cents,
+      dueDate,
+      category,
+      recurrence: monthly ? ('monthly' as const) : ('none' as const),
+      dueDay: monthly ? Number(dueDate.slice(8, 10)) : undefined,
+    };
     if (bill?.id) await db.bills.update(bill.id, data);
     else await db.bills.add({ ...data, createdAt: Date.now() });
     close();
