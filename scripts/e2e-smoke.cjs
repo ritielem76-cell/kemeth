@@ -1,0 +1,192 @@
+/**
+ * Teste de ponta a ponta simulando um celular Android.
+ * Uso: npm run build && npx vite preview --port 4173 &  node scripts/e2e-smoke.cjs [pasta-de-screenshots]
+ * Percorre o fluxo principal e falha se houver erro no console.
+ */
+const { chromium } = require('playwright');
+const path = require('path');
+
+const OUT = process.argv[2] || path.join(__dirname, '../e2e-shots');
+const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
+
+(async () => {
+  require('fs').mkdirSync(OUT, { recursive: true });
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({
+    viewport: { width: 412, height: 915 },
+    deviceScaleFactor: 1,
+    isMobile: true,
+    hasTouch: true,
+    locale: 'pt-BR',
+    colorScheme: 'light',
+    acceptDownloads: true,
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push('console: ' + m.text()));
+  const shot = (name) => page.screenshot({ path: path.join(OUT, name + '.png'), fullPage: true });
+  const step = (s) => console.log('→', s);
+  const sheet = () => page.locator('.sheet');
+  const today = await page.evaluate(() => new Date().toISOString().slice(0, 10)).catch(() => null);
+
+  await page.goto(URL);
+  await page.waitForSelector('text=O que realmente importa hoje?');
+  const dateOf = (offset) =>
+    page.evaluate((o) => {
+      const d = new Date();
+      d.setDate(d.getDate() + o);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }, offset);
+  await shot('01-inicio-vazio');
+
+  step('Finanças: saldo inicial');
+  await page.getByRole('button', { name: 'Começar' }).click();
+  await page.getByRole('button', { name: 'Registrar saldo' }).click();
+  await sheet().getByLabel('Valor (R$)').fill('1.500,00');
+  await sheet().getByRole('button', { name: 'Saldo inicial' }).click();
+  await sheet().getByRole('button', { name: 'Salvar' }).click();
+  await page.waitForSelector('text=R$ 1.500,00');
+
+  step('Finanças: contas');
+  await page.getByRole('button', { name: 'Conta', exact: true }).click();
+  await sheet().getByLabel('Nome').fill('Aluguel');
+  await sheet().getByLabel('Valor (R$)').fill('800');
+  await sheet().getByLabel('Vencimento').fill(await dateOf(3));
+  await sheet().getByRole('switch', { name: 'Repete todo mês' }).click();
+  await sheet().getByRole('button', { name: 'Salvar' }).click();
+
+  await page.getByRole('button', { name: 'Conta', exact: true }).click();
+  await sheet().getByLabel('Nome').fill('Internet');
+  await sheet().getByLabel('Valor (R$)').fill('99,90');
+  await sheet().getByLabel('Vencimento').fill(await dateOf(-1));
+  await sheet().getByRole('button', { name: 'Salvar' }).click();
+
+  step('Finanças: gasto previsto');
+  await page.getByRole('button', { name: 'Gasto', exact: true }).click();
+  await sheet().getByLabel('Valor (R$)').fill('120');
+  await sheet().getByRole('button', { name: 'Alimentação' }).click();
+  await sheet().getByRole('switch', { name: 'Ainda vou pagar' }).click();
+  await sheet().getByRole('button', { name: 'Salvar' }).click();
+  await page.waitForTimeout(300);
+  await shot('02-financas');
+
+  // saldo 1500; a pagar 800 + 99,90 + 120 = 1019,90; sobra 480,10
+  await page.waitForSelector('text=R$ 480,10');
+
+  step('Pagar a Internet');
+  await page.locator('.row', { hasText: 'Internet' }).getByRole('button', { name: 'Pagar' }).click();
+  await sheet().getByRole('button', { name: 'Confirmar pagamento' }).click();
+  await page.waitForSelector('text=R$ 1.400,10'); // disponível depois de pagar
+
+  step('Tarefas');
+  await page.getByRole('button', { name: 'Tarefas' }).click();
+  for (const t of ['Escrever relatório do DEPCER', 'Ler texto da aula', 'Responder e-mails']) {
+    await page.getByLabel('Nova tarefa rápida').fill(t);
+    await page.getByLabel('Nova tarefa rápida').press('Enter');
+  }
+  await page.getByText('Escrever relatório do DEPCER').click();
+  for (const s of ['Abrir o modelo do relatório', 'Listar as ações do mês', 'Escrever a introdução']) {
+    await sheet().getByLabel('Nova etapa').fill(s);
+    await sheet().getByLabel('Nova etapa').press('Enter');
+  }
+  await sheet().getByRole('switch', { name: 'Importante' }).click();
+  await sheet().getByRole('switch', { name: 'Prioridade de hoje' }).click();
+  await sheet().getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('button', { name: 'Marcar como prioridade de hoje' }).first().click();
+  await page.waitForTimeout(200);
+  await shot('03-tarefas');
+
+  step('Rotina');
+  await page.getByRole('button', { name: 'Rotina' }).click();
+  await page.getByRole('button', { name: 'Bloco', exact: true }).click();
+  await sheet().getByRole('button', { name: 'Trabalho' }).click();
+  await sheet().getByLabel('Início').fill('08:00');
+  await sheet().getByLabel('Fim').fill('14:00');
+  await sheet().getByRole('button', { name: 'Repete na semana' }).click();
+  for (const d of ['Sáb', 'Dom']) await sheet().getByRole('button', { name: d }).click(); // todos os dias (para o teste)
+  await sheet().getByRole('button', { name: 'Salvar' }).click();
+
+  await page.getByRole('button', { name: 'Bloco', exact: true }).click();
+  await sheet().getByRole('button', { name: 'Estudo' }).click();
+  await sheet().getByLabel('Nome (opcional)').fill('Leitura da faculdade');
+  await sheet().getByLabel('Início').fill('23:00');
+  await sheet().getByLabel('Fim').fill('23:50');
+  await sheet().getByRole('switch', { name: 'Horário flexível' }).click();
+  await sheet().getByRole('button', { name: 'Salvar' }).click();
+  await page.waitForTimeout(200);
+  await shot('04-rotina-dia');
+  await page.getByRole('button', { name: 'Semana', exact: true }).click();
+  await shot('05-rotina-semana');
+
+  step('Ajustes: sono');
+  await page.getByText('Definir horários de acordar e dormir').click();
+  await sheet().getByLabel('Acordar').fill('07:00');
+  await sheet().getByLabel('Dormir').fill('23:30');
+  await sheet().getByRole('button', { name: 'Fechar' }).click();
+
+  step('Tela inicial completa');
+  await page.getByRole('button', { name: 'Hoje' }).click();
+  await page.waitForSelector('text=Escrever relatório do DEPCER');
+  await shot('06-inicio');
+
+  step('Começar por 5 minutos');
+  await page.getByRole('button', { name: /Começar Escrever relatório/ }).click();
+  await page.getByRole('button', { name: /Próxima etapa: Abrir o modelo/ }).click();
+  await page.getByRole('button', { name: 'Começar 5 minutos' }).click();
+  await page.waitForSelector('[role=timer]');
+  await page.waitForTimeout(1200);
+  await shot('07-cinco-minutos');
+  await page.getByRole('button', { name: 'Encerrar agora' }).click();
+  await page.getByRole('button', { name: 'Concluí esta etapa' }).click();
+  await page.waitForSelector('text=Próxima etapa: Listar as ações do mês');
+  await page.getByRole('button', { name: 'Fechar' }).click();
+
+  step('Reorganizar meu dia');
+  await page.getByRole('button', { name: 'Reorganizar meu dia' }).click();
+  await page.waitForSelector('text=Atividades flexíveis');
+  await shot('08-reorganizar');
+  const studyRow = sheet().locator('.row', { hasText: 'Leitura da faculdade' });
+  await studyRow.getByRole('button', { name: 'Amanhã' }).click();
+  await sheet().getByRole('button', { name: 'Aplicar' }).click();
+  await page.waitForSelector('text=Dia reorganizado');
+
+  step('Tema escuro');
+  await page.getByRole('button', { name: 'Ajustes e backup' }).click();
+  await sheet().getByRole('button', { name: 'Escuro' }).click();
+  step('Backup');
+  const [download] = await Promise.all([page.waitForEvent('download'), sheet().getByRole('button', { name: 'Exportar' }).click()]);
+  const file = await download.path();
+  const backup = JSON.parse(require('fs').readFileSync(file, 'utf8'));
+  if (backup.app !== 'kemeth' || backup.data.tasks.length !== 3) throw new Error('backup inesperado: ' + JSON.stringify(backup.data.tasks.map((t) => t.title)));
+  await sheet().getByRole('button', { name: 'Fechar' }).click();
+  await page.waitForTimeout(300);
+  await shot('09-inicio-escuro');
+  await page.getByRole('button', { name: 'Finanças' }).click();
+  await shot('10-financas-escuro');
+
+  step('Botão voltar do Android fecha a folha');
+  await page.getByRole('button', { name: 'Registrar' }).click();
+  await page.waitForSelector('.sheet');
+  await page.goBack();
+  await page.waitForSelector('.sheet', { state: 'detached' });
+
+  step('Funciona sem internet');
+  await page.waitForFunction(() => navigator.serviceWorker?.controller || navigator.serviceWorker?.ready);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await ctx.setOffline(true);
+  await page.reload();
+  await page.waitForSelector('text=O que realmente importa hoje?', { timeout: 5000 });
+  await ctx.setOffline(false);
+
+  await browser.close();
+  if (errors.length) {
+    console.error('ERROS:\n' + errors.join('\n'));
+    process.exit(1);
+  }
+  console.log('OK — fluxo completo sem erros. Screenshots em', OUT, today ? '' : '');
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

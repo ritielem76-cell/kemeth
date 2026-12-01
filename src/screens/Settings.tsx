@@ -1,0 +1,101 @@
+import { useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../db/db';
+import type { Settings } from '../db/types';
+import { useApp, useNow } from '../context';
+import { Icon } from '../components/Icon';
+import { Field, Segmented, Sheet, useToast } from '../components/ui';
+import { downloadJSON, exportData, importData } from '../lib/backup';
+
+export async function saveSettings(patch: Partial<Omit<Settings, 'id'>>) {
+  const cur = (await db.settings.get('main')) ?? { id: 'main' as const, theme: 'auto' as const };
+  await db.settings.put({ ...cur, ...patch });
+}
+
+export function SettingsSheet() {
+  const { close } = useApp();
+  const toast = useToast();
+  const { date } = useNow();
+  const settings = useLiveQuery(() => db.settings.get('main'), []);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState('');
+
+  async function doExport() {
+    const data = await exportData(db);
+    downloadJSON(data, `kemeth-backup-${date}.json`);
+    await saveSettings({ lastBackupAt: Date.now() });
+    toast({ text: 'Backup salvo em Downloads.' });
+  }
+
+  async function doImport(file: File) {
+    setError('');
+    try {
+      const json = JSON.parse(await file.text());
+      if (!confirm('Restaurar este backup vai substituir TODOS os dados atuais deste aparelho. Continuar?')) return;
+      await importData(db, json);
+      toast({ text: 'Backup restaurado.' });
+      close();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível ler o arquivo.');
+    }
+  }
+
+  return (
+    <Sheet title="Ajustes" onClose={close}>
+      <div className="form">
+        <section className="card">
+          <h2>Aparência</h2>
+          <Segmented
+            label="Tema"
+            value={settings?.theme ?? 'auto'}
+            onChange={(theme) => saveSettings({ theme })}
+            options={[{ value: 'auto', label: 'Automático' }, { value: 'light', label: 'Claro' }, { value: 'dark', label: 'Escuro' }]}
+          />
+        </section>
+
+        <section className="card">
+          <h2>Sono</h2>
+          <div className="field-row">
+            <Field label="Acordar">
+              <input className="input" type="time" value={settings?.wakeTime ?? ''} onChange={(e) => saveSettings({ wakeTime: e.target.value || undefined })} />
+            </Field>
+            <Field label="Dormir">
+              <input className="input" type="time" value={settings?.sleepTime ?? ''} onChange={(e) => saveSettings({ sleepTime: e.target.value || undefined })} />
+            </Field>
+          </div>
+        </section>
+
+        <section className="card">
+          <h2>Backup</h2>
+          <p className="muted small" style={{ marginTop: 0 }}>
+            Seus dados ficam só neste celular. Salve uma cópia de vez em quando (por exemplo, no Google Drive ou enviando para o seu e-mail).
+            {settings?.lastBackupAt && <> Último backup: {new Date(settings.lastBackupAt).toLocaleDateString('pt-BR')}.</>}
+          </p>
+          <div className="btn-row">
+            <button className="btn primary" onClick={doExport}><Icon name="download" size={20} /> Exportar</button>
+            <button className="btn" onClick={() => fileRef.current?.click()}><Icon name="upload" size={20} /> Restaurar</button>
+          </div>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json,.json"
+            className="sr-only"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) doImport(f);
+              e.target.value = '';
+            }}
+          />
+          {error && <div className="error" style={{ marginTop: 8 }}>{error}</div>}
+        </section>
+
+        <section className="card">
+          <h2>Privacidade</h2>
+          <p className="muted small" style={{ margin: 0 }}>
+            O Kemeth não tem servidor, conta nem conexão com bancos. Nada do que você registra sai deste aparelho, a não ser os backups que você mesma exporta.
+          </p>
+        </section>
+      </div>
+    </Sheet>
+  );
+}
