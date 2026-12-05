@@ -5,7 +5,7 @@ import type { Settings } from '../db/types';
 import { useApp, useNow } from '../context';
 import { Icon } from '../components/Icon';
 import { Field, Segmented, Sheet, Switch, useToast } from '../components/ui';
-import { askNotify, notifyEnd, testAlarm } from '../lib/focus';
+import { askNotify, notifyEnd, primeAudio, testAlarm } from '../lib/focus';
 import { describeBackup, downloadJSON, exportData, importData, validateBackup } from '../lib/backup';
 
 export async function saveSettings(patch: Partial<Omit<Settings, 'id'>>) {
@@ -84,6 +84,19 @@ export function SettingsSheet() {
             <button className="btn soft" onClick={() => void testAlarm()}>Testar o alarme</button>
             <button className="btn soft" onClick={() => { void askNotify().then(() => notifyEnd('Teste')); }}>Testar notificação</button>
           </div>
+          <button
+            className="btn block"
+            style={{ marginTop: 8 }}
+            onClick={async () => {
+              primeAudio();
+              await askNotify();
+              await saveSettings({ focus: { title: 'Teste do aviso', action: '', total: 60_000, endsAt: Date.now() + 60_000, pausedLeft: null, phase: 'running', logged: 0 } });
+              close();
+              toast({ text: 'Aviso de teste em 1 minuto. Pode sair do app.' });
+            }}
+          >
+            Testar o aviso em 1 minuto
+          </button>
           <p className="muted small">Versão {__BUILD__}</p>
         </section>
 

@@ -29,7 +29,7 @@ export async function logFocusTime(f: FocusSession, elapsedMs: number): Promise<
 export async function settleFocus(f: FocusSession | undefined, now = Date.now()): Promise<boolean> {
   if (!f || f.phase !== 'running' || f.pausedLeft !== null || now < f.endsAt) return false;
   const logged = await logFocusTime(f, f.total);
-  await saveFocus({ ...f, phase: 'end', logged, alerted: true });
+  await saveFocus({ ...f, phase: 'end', logged, alerted: true, endedAt: f.endsAt });
   return true;
 }
 

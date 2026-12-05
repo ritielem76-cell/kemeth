@@ -243,6 +243,11 @@ export function Focus({ task: initial }: { task?: Task }) {
               </>
             ) : (
               <>
+                {s.endedAt && Date.now() - s.endedAt > 90_000 && (
+                  <div className="f-action" style={{ textAlign: 'center', marginTop: -8 }}>
+                    Terminou às {new Date(s.endedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                  </div>
+                )}
                 <div className="end-btns">
                   <button className="btn primary xl" onClick={() => start(5, taskId, s.action)}>+5 min</button>
                   <button className="btn soft xl" onClick={concluded}><Icon name="check" size={22} /> Concluí</button>

@@ -217,6 +217,8 @@ export interface FocusSession {
   logged: number;
   /** O aviso de fim já foi dado. */
   alerted?: boolean;
+  /** Quando o tempo acabou (para mostrar "Terminou às …"). */
+  endedAt?: number;
 }
 
 export const EXPENSE_CATEGORIES = [

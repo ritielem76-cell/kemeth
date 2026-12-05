@@ -21,15 +21,22 @@ export function FocusWatcher({ session, focusOpen, openFocus }: { session?: Focu
       if (done.current === session!.endsAt || Date.now() < session!.endsAt) return;
       done.current = session!.endsAt;
       if (!(await settleFocus(session))) return;
-      const sounded = document.visibilityState === 'visible' && (await startAlarm());
-      if (!sounded) void notifyEnd(session!.title);
+      const late = Date.now() - session!.endsAt > 90_000; // o Android congelou o app e o aviso passou da hora
+      const visible = document.visibilityState === 'visible';
+      // Fora do app: a notificação do sistema é o aviso (o som da página não toca em segundo plano).
+      // De volta ao app muito depois: sem alarme atrasado; a tela mostra a que horas terminou.
+      if (!visible) void notifyEnd(session!.title);
+      else if (!late && !(await startAlarm())) void notifyEnd(session!.title);
       if (!focusOpen) openFocus();
     };
     void check();
     const id = setInterval(check, 1000);
+    // disparo exato no horário (o intervalo pode ser atrasado pelo Android em segundo plano)
+    const exact = window.setTimeout(check, Math.max(0, session!.endsAt - Date.now()) + 20);
     document.addEventListener('visibilitychange', check);
     return () => {
       clearInterval(id);
+      clearTimeout(exact);
       document.removeEventListener('visibilitychange', check);
     };
   }, [running, session, focusOpen, openFocus]);

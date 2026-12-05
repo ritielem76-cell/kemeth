@@ -387,6 +387,38 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   const focoAberto = page.getByRole('dialog', { name: 'Foco' });
   if (await focoAberto.isVisible()) await focoAberto.getByRole('button', { name: 'Fechar' }).click();
 
+  step('Aviso fora do app: notificação que não é silenciosa e fica na tela');
+  await ctx.grantPermissions(['notifications']);
+  const p3 = await ctx.newPage();
+  await p3.addInitScript(() => {
+    window.__notif = [];
+    window.__hidden = false;
+    Object.defineProperty(Notification, 'permission', { get: () => 'granted' }); // o Chromium de teste não concede
+    Object.defineProperty(document, 'visibilityState', { get: () => (window.__hidden ? 'hidden' : 'visible') });
+    const show = ServiceWorkerRegistration.prototype.showNotification;
+    ServiceWorkerRegistration.prototype.showNotification = function (t, o) { window.__notif.push({ t, o }); return show.call(this, t, o); };
+    const play = HTMLMediaElement.prototype.play;
+    window.__som = 0;
+    HTMLMediaElement.prototype.play = function () { if (!this.muted) window.__som++; return play.call(this); };
+  });
+  await p3.clock.install();
+  await p3.goto(URL);
+  await p3.waitForFunction(() => navigator.serviceWorker.controller);
+  await p3.getByRole('button', { name: 'Ajustes e backup' }).click();
+  await p3.getByRole('button', { name: 'Testar o aviso em 1 minuto' }).click();
+  await p3.getByRole('button', { name: /Voltar ao foco: Teste do aviso/ }).waitFor();
+  await p3.evaluate(() => { window.__hidden = true; document.dispatchEvent(new Event('visibilitychange')); }); // foi para outro app
+  await p3.clock.fastForward('01:01');
+  await p3.waitForFunction(() => window.__notif.length > 0, null, { timeout: 5000 });
+  const n = await p3.evaluate(() => ({ ...window.__notif[0].o, title: window.__notif[0].t, som: window.__som }));
+  if (!(n.requireInteraction === true && n.silent === false && n.renotify === true && n.vibrate.length && n.som === 0)) throw new Error('notificação de fim: ' + JSON.stringify(n));
+  await p3.evaluate(() => { window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')); });
+  await p3.getByText('Tempo encerrado').waitFor();
+  await p3.getByRole('button', { name: 'Parar por agora' }).click();
+  await p3.close();
+  const focoAberto2 = page.getByRole('dialog', { name: 'Foco' });
+  if (await focoAberto2.isVisible()) await focoAberto2.getByRole('button', { name: 'Fechar' }).click();
+
   step('Botão voltar do Android fecha a folha');
   await page.getByRole('button', { name: 'O que faço agora?' }).click();
   await page.waitForSelector('.sheet');

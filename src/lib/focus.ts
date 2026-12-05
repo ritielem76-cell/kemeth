@@ -197,9 +197,19 @@ export async function notifyEnd(title: string) {
   try {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     const reg = await navigator.serviceWorker?.getRegistration();
-    const opts = { body: `${title} · tempo encerrado`, tag: 'kemeth-foco', renotify: true, vibrate: [90, 70, 90, 1600, 90, 70, 90], icon: 'icon-192.png' };
-    if (reg) await reg.showNotification('Kemeth', opts as NotificationOptions);
-    else new Notification('Kemeth', opts);
+    const opts = {
+      body: `${title} · tempo encerrado`,
+      tag: 'kemeth-foco',
+      renotify: true, // toca de novo mesmo se já houver uma notificação do foco
+      requireInteraction: true, // fica na tela até você tocar
+      silent: false, // nunca silenciosa (o som e a vibração vêm das configurações do Android)
+      vibrate: [400, 200, 400, 200, 400, 200, 800],
+      icon: 'icon-192.png',
+      badge: 'icon-192.png',
+      timestamp: Date.now(),
+    };
+    if (reg) await reg.showNotification('Kemeth · tempo encerrado', opts as NotificationOptions);
+    else new Notification('Kemeth · tempo encerrado', opts);
   } catch {
     /* sem notificações */
   }
