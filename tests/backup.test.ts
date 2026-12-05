@@ -8,7 +8,8 @@ import { payBill, moveOccurrence } from '../src/lib/actions';
 async function populated() {
   const db = new KemethDB('bk-' + Math.random());
   await db.transactions.add({ type: 'income', status: 'done', amountCents: 150000, date: '2026-12-01', description: 'Saldo', category: 'Saldo inicial', createdAt: 1 });
-  await db.transactions.add({ type: 'expense', status: 'planned', amountCents: 4590, date: '2026-12-20', description: 'Farmácia', category: 'Saúde', createdAt: 2 });
+  const importId = (await db.imports.add({ createdAt: 2, count: 1 })) as number;
+  await db.transactions.add({ type: 'expense', status: 'planned', amountCents: 4590, date: '2026-12-20', description: 'Farmácia', category: 'Saúde', importId, createdAt: 2 });
   const billId = (await db.bills.add({ name: 'Aluguel', amountCents: 80000, dueDate: '2026-12-31', dueDay: 31, category: 'Moradia', recurrence: 'monthly', notes: 'pix', createdAt: 3 })) as number;
   await payBill(db, (await db.bills.get(billId))!, '2026-12-30');
   await db.tasks.add({ title: 'Relatório', steps: [{ id: 's1', text: 'Abrir', done: true }], important: true, urgent: false, focusDate: '2026-12-01', done: false, minutesStarted: 10, createdAt: 4 });
@@ -85,6 +86,6 @@ describe('backup', () => {
 
   it('descreve o conteúdo antes de restaurar', async () => {
     const file = await exportData(await populated());
-    expect(describeBackup(file)).toMatch(/^3 lançamentos, 2 contas a pagar, 2 tarefas, 2 blocos de rotina, 1 configuração, 1 projeto, 1 compra, 1 relato, 1 fato confirmado \(feito em/);
+    expect(describeBackup(file)).toMatch(/^3 lançamentos, 2 contas a pagar, 2 tarefas, 2 blocos de rotina, 1 configuração, 1 projeto, 1 compra, 1 relato, 1 fato confirmado, 1 importação de planilha \(feito em/);
   });
 });

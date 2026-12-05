@@ -85,7 +85,7 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   await page.waitForSelector('text=R$ 480,10');
 
   step('Pagar a Internet');
-  await page.locator('.row', { hasText: 'Internet' }).getByRole('button', { name: 'Pagar' }).click();
+  await page.getByRole('button', { name: 'Marcar Internet como pago' }).click();
   await sheet().getByRole('button', { name: 'Confirmar pagamento' }).click();
   await page.waitForSelector('text=R$ 1.400,10'); // disponível depois de pagar
 
@@ -270,20 +270,53 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   step('Importar planilha (colada da conversa com o Claude)');
   await page.getByRole('button', { name: 'Finanças', exact: true }).click();
   const hoje = await dateOf(0);
-  await page.getByRole('button', { name: 'Importar planilha' }).click();
-  await sheet().getByPlaceholder('Cole a resposta inteira').fill(
-    'KEMETH-FINANCAS\ndata | descrição | valor | tipo | categoria | situação\n' +
-      `${hoje} | Mercado | 45,90 | gasto | Alimentação | pago\n` +
-      `${hoje} | Farmácia | 20 | gasto | Saúde | pago\n` +
-      '| Sem data | 10 | gasto | Outros | pago\nFIM',
-  );
-  await sheet().getByRole('button', { name: 'Conferir as linhas' }).click();
-  await page.waitForSelector('text=Não dá para importar');
+  const bloco =
+    'Texto do Claude antes do bloco é ignorado.\nKEMETH-FINANCAS\ndata | descrição | valor | tipo | categoria | situação\n' +
+    `${hoje} | Mercado | 45,90 | gasto | Alimentação | pago\n` +
+    `${hoje} | Farmácia | 20,00 | gasto | Saúde | pago\n` +
+    `${hoje} | Conta de luz | 130,00 | gasto | Contas da casa | a pagar\n` +
+    ' | Presente | 10,00 | gasto | Outros | pago\nFIM';
+  const importar = async () => {
+    await page.getByRole('button', { name: 'Importar planilha' }).click();
+    await sheet().getByPlaceholder('Cole a resposta inteira').fill(bloco);
+    await sheet().getByRole('button', { name: 'Ver a prévia' }).click();
+    await sheet().getByText('Sem data', { exact: true }).waitFor();
+  };
+  await importar();
   await page.waitForTimeout(400);
-  await shot('17-importar-planilha');
-  await sheet().getByRole('button', { name: 'Importar 2 lançamentos' }).click();
-  await page.waitForSelector('text=2 lançamentos importados');
-  await page.waitForSelector('text=R$ 1.334,20'); // 1.400,10 − 45,90 − 20,00
+  await shot('17-importar-previa');
+  await sheet().getByRole('button', { name: 'Importar 3 lançamentos' }).click();
+  await page.waitForSelector('text=3 lançamentos importados');
+  await page.waitForSelector('text=R$ 1.334,20'); // 1.400,10 − 45,90 − 20,00 (a conta de luz ainda não foi paga)
+
+  step('Importar de novo: avisa as repetidas');
+  await importar();
+  await sheet().getByText('Repetidas', { exact: true }).waitFor();
+  if (!(await sheet().getByRole('button', { name: /Importar 0/ }).isDisabled())) throw new Error('repetidas deveriam ser puladas');
+  await sheet().getByRole('switch', { name: 'Pular as repetidas' }).click();
+  await sheet().getByRole('button', { name: 'Importar 3 lançamentos' }).click();
+  await page.waitForSelector('text=R$ 1.268,30'); // o erro que aconteceu: importada duas vezes
+
+  step('Apagar uma planilha importada');
+  await page.getByRole('button', { name: 'Apagar planilha importada' }).click();
+  await sheet().getByText('Apagar todas as importações').waitFor();
+  await page.waitForTimeout(300);
+  await shot('18-planilhas-importadas');
+  let apagar = '';
+  page.once('dialog', (d) => { apagar = d.message(); d.accept(); });
+  await sheet().getByRole('button', { name: 'Apagar', exact: true }).first().click();
+  await page.waitForSelector('text=3 lançamentos apagados');
+  if (!apagar.includes('Apagar 3 lançamentos')) throw new Error('confirmação sem a contagem: ' + apagar);
+  await sheet().getByRole('button', { name: 'Fechar' }).click();
+  await page.waitForSelector('text=R$ 1.334,20');
+
+  step('Conta "a pagar" aparece em Contas e pode ser marcada como paga');
+  await page.getByRole('button', { name: 'Contas', exact: true }).click();
+  await page.waitForSelector('text=Conta de luz');
+  await page.waitForTimeout(300);
+  await shot('19-contas-a-pagar');
+  await page.getByRole('button', { name: 'Marcar Conta de luz como pago' }).click();
+  await page.waitForSelector('text=R$ 1.204,20');
 
   step('Botão voltar do Android fecha a folha');
   await page.getByRole('button', { name: 'O que faço agora?' }).click();

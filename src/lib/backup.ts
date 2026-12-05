@@ -1,4 +1,4 @@
-import type { KemethDB } from '../db/db';
+import { adoptLegacyImports, type KemethDB } from '../db/db';
 
 /**
  * Backup completo em um arquivo JSON legível.
@@ -30,6 +30,7 @@ const TABLE_LABEL: Record<string, [string, string]> = {
   purchases: ['compra', 'compras'],
   relatos: ['relato', 'relatos'],
   facts: ['fato confirmado', 'fatos confirmados'],
+  imports: ['importação de planilha', 'importações de planilha'],
 };
 const label = (name: string, n: number) => TABLE_LABEL[name]?.[n === 1 ? 0 : 1] ?? name;
 
@@ -84,6 +85,8 @@ export async function importData(db: KemethDB, raw: unknown): Promise<void> {
       const rows = b.data[table.name];
       if (Array.isArray(rows) && rows.length) await table.bulkAdd(rows);
     }
+    // backup anterior aos lotes de importação: reconhece as importações antigas
+    if (!Array.isArray(b.data.imports)) await adoptLegacyImports(db.transactions, db.imports);
   });
 }
 

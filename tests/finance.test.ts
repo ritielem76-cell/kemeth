@@ -249,12 +249,20 @@ describe('2.000 cenários aleatórios contra implementação de referência', ()
   function reference(txs: Transaction[], bills: Bill[], ref: string) {
     const ym = ref.slice(0, 7);
     let received = 0, spent = 0, available = 0, expected = 0, toPay = 0;
+    const isStart = (t: Transaction) => t.type === 'income' && t.category === 'Saldo inicial';
+    let anchor: Transaction | undefined;
+    for (const t of txs) {
+      if (!isStart(t) || t.status !== 'done' || t.date > ref) continue;
+      const later = !anchor || t.date > anchor.date || (t.date === anchor.date && (t.createdAt > anchor.createdAt || (t.createdAt === anchor.createdAt && t.id! > anchor.id!)));
+      if (later) anchor = t;
+    }
+    if (anchor) available = anchor.amountCents;
     for (const t of txs) {
       const sameMonth = t.date.slice(0, 7) === ym;
       const happened = t.status === 'done' && t.date <= ref;
       if (happened) {
-        available += t.type === 'income' ? t.amountCents : -t.amountCents;
-        if (sameMonth && t.type === 'income') received += t.amountCents;
+        if (!isStart(t) && (!anchor || t.date >= anchor.date)) available += t.type === 'income' ? t.amountCents : -t.amountCents;
+        if (sameMonth && t.type === 'income' && !isStart(t)) received += t.amountCents;
         if (sameMonth && t.type === 'expense') spent += t.amountCents;
       } else if (t.date.slice(0, 7) <= ym) {
         if (t.type === 'income') expected += t.amountCents;
@@ -276,6 +284,8 @@ describe('2.000 cenários aleatórios contra implementação de referência', ()
           status: pick(['done', 'done', 'planned'] as const),
           amountCents: 1 + Math.floor(rnd() * 500000),
           date: randDate(),
+          category: pick(['Outros', 'Outros', 'Outros', 'Saldo inicial']),
+          createdAt: Math.floor(rnd() * 3),
         }),
       );
       const bills = Array.from({ length: Math.floor(rnd() * 10) }, () => {
@@ -288,5 +298,34 @@ describe('2.000 cenários aleatórios contra implementação de referência', ()
       expect([s.receivedCents, s.spentCents, s.availableCents, s.expectedIncomeCents, s.toPayCents, s.leftoverCents], `caso ${i}`)
         .toEqual([r.received, r.spent, r.available, r.expected, r.toPay, r.leftover]);
     }
+  });
+});
+
+describe('saldo de partida (Saldo inicial)', () => {
+  const base = [
+    tx({ type: 'expense', amountCents: 9999, date: '2026-11-20', description: 'antes do saldo' }),
+    tx({ type: 'income', amountCents: 100000, date: '2026-12-01', category: 'Saldo inicial' }),
+    tx({ type: 'expense', amountCents: 2000, date: '2026-12-01' }),
+    tx({ type: 'income', amountCents: 5000, date: '2026-12-03' }),
+    tx({ type: 'expense', amountCents: 700, date: '2026-12-10' }), // depois de hoje: não conta
+    tx({ type: 'expense', status: 'planned', amountCents: 30000, date: '2026-12-15' }),
+    tx({ type: 'income', status: 'planned', amountCents: 1000, date: '2026-12-20' }),
+    tx({ type: 'expense', status: 'planned', amountCents: 50000, date: '2027-01-05' }), // outro mês
+  ];
+  it('disponível = saldo inicial + entradas pagas − gastos pagos, do dia do saldo até hoje', () => {
+    const s = monthSummary(base, [], '2026-12-05');
+    expect(s.availableCents).toBe(100000 - 2000 + 5000);
+    expect(s.receivedCents).toBe(5000); // o saldo inicial não é "recebido no mês"
+    expect(s.toPayCents).toBe(30000 + 700);
+    expect(s.expectedIncomeCents).toBe(1000);
+    expect(s.leftoverCents).toBe(103000 + 1000 - 30700);
+  });
+  it('saldo inicial repetido (importado duas vezes) não dobra o saldo', () => {
+    const dup = [...base, tx({ type: 'income', amountCents: 100000, date: '2026-12-01', category: 'Saldo inicial', createdAt: 5 })];
+    expect(monthSummary(dup, [], '2026-12-05').availableCents).toBe(103000);
+  });
+  it('um saldo inicial mais novo recomeça a conta a partir dele', () => {
+    const novo = [...base, tx({ type: 'income', amountCents: 40000, date: '2026-12-04', category: 'Saldo inicial' })];
+    expect(monthSummary(novo, [], '2026-12-05').availableCents).toBe(40000);
   });
 });

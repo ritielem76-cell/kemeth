@@ -7,11 +7,11 @@ import { addDays, monthBounds, addMonths, addMonthsOnDay } from './dates';
  */
 
 export interface MonthSummary {
-  /** Entradas recebidas no mês. */
+  /** Entradas recebidas no mês (sem contar o saldo inicial). */
   receivedCents: number;
   /** Saídas pagas no mês (inclui contas pagas). */
   spentCents: number;
-  /** Saldo acumulado até hoje: todas as entradas − todas as saídas já realizadas. */
+  /** Saldo até hoje: saldo de partida + entradas recebidas − saídas pagas desde então. */
   availableCents: number;
   /** Entradas previstas que ainda não chegaram neste mês. */
   expectedIncomeCents: number;
@@ -23,16 +23,36 @@ export interface MonthSummary {
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
+export const START_CATEGORY = 'Saldo inicial';
+
+/**
+ * Saldo de partida: a entrada "Saldo inicial" já realizada mais recente até a data de referência.
+ * Se houver mais de uma no mesmo dia (ex.: importada duas vezes), vale a última registrada.
+ */
+export function startingBalance(txs: Transaction[], ref: ISODate): Transaction | undefined {
+  return txs
+    .filter((t) => t.type === 'income' && t.category === START_CATEGORY && t.status === 'done' && t.date <= ref)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt || (a.id ?? 0) - (b.id ?? 0))
+    .at(-1);
+}
+
 export function monthSummary(txs: Transaction[], bills: Bill[], ref: ISODate): MonthSummary {
   const { start, end } = monthBounds(ref);
   const inMonth = (d: ISODate) => d >= start && d <= end;
+  const isStart = (t: Transaction) => t.type === 'income' && t.category === START_CATEGORY;
 
   const done = txs.filter((t) => t.status === 'done' && t.date <= ref);
-  const receivedCents = sum(done.filter((t) => t.type === 'income' && inMonth(t.date)).map((t) => t.amountCents));
+  const receivedCents = sum(done.filter((t) => t.type === 'income' && !isStart(t) && inMonth(t.date)).map((t) => t.amountCents));
   const spentCents = sum(done.filter((t) => t.type === 'expense' && inMonth(t.date)).map((t) => t.amountCents));
+
+  // Disponível = saldo de partida + entradas recebidas − gastos pagos, desde o dia do saldo até hoje.
+  // Sem saldo de partida: todas as entradas − todas as saídas realizadas.
+  const anchor = startingBalance(txs, ref);
+  const counted = anchor ? done.filter((t) => t.date >= anchor.date && !isStart(t)) : done;
   const availableCents =
-    sum(done.filter((t) => t.type === 'income').map((t) => t.amountCents)) -
-    sum(done.filter((t) => t.type === 'expense').map((t) => t.amountCents));
+    (anchor?.amountCents ?? 0) +
+    sum(counted.filter((t) => t.type === 'income').map((t) => t.amountCents)) -
+    sum(counted.filter((t) => t.type === 'expense').map((t) => t.amountCents));
 
   // Lançamentos "realizados" com data futura contam como previstos.
   const pending = txs.filter((t) => (t.status === 'planned' || t.date > ref) && t.date <= end);

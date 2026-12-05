@@ -27,7 +27,20 @@ export interface Transaction {
   category: string;
   /** Se veio do pagamento de uma conta, aponta para ela. */
   billId?: number;
+  /** Lote de importação de onde veio (planilha). Ausente = registrado à mão. */
+  importId?: number;
+  /** Vencimento original de um lançamento "a pagar"/"a receber" já confirmado. */
+  dueDate?: ISODate;
   createdAt: number;
+}
+
+/** Uma importação de planilha: permite apagar exatamente o que veio dela. */
+export interface ImportBatch {
+  id?: number;
+  createdAt: number;
+  count: number;
+  /** Lote reconstruído de uma importação feita antes dos lotes existirem (pelo horário). */
+  legacy?: boolean;
 }
 
 export interface Bill {

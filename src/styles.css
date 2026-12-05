@@ -542,3 +542,8 @@ details[open] > summary::before { transform: rotate(90deg); }
 .month-details > summary { font-weight: 400; font-size: 15px; min-height: 44px; }
 .month-details .figures { margin-top: 0; padding-top: 4px; border-top: 0; }
 .row.skip { opacity: .62; }
+.notice-block { border-left: 2px solid var(--attention); padding: 4px 0 4px 14px; }
+/* Contas: o botão de confirmar fica embaixo, à direita, sem espremer o nome */
+.bill-row { flex-wrap: wrap; row-gap: 4px; padding-bottom: 10px; }
+.bill-row > .row-btn { flex: 1 1 100%; }
+.bill-row > .btn { margin-left: auto; }

@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Bill, Fact, Project, Purchase, Relato, RoutineBlock, RoutineLog, Settings, Task, Transaction } from './types';
+import type { Bill, Fact, ImportBatch, Project, Purchase, Relato, RoutineBlock, RoutineLog, Settings, Task, Transaction } from './types';
 
 /**
  * Banco local (IndexedDB). Tudo fica apenas neste aparelho:
@@ -16,6 +16,7 @@ export class KemethDB extends Dexie {
   purchases!: EntityTable<Purchase, 'id'>;
   relatos!: EntityTable<Relato, 'id'>;
   facts!: EntityTable<Fact, 'id'>;
+  imports!: EntityTable<ImportBatch, 'id'>;
 
   constructor(name = 'kemeth') {
     super(name);
@@ -36,6 +37,28 @@ export class KemethDB extends Dexie {
       relatos: '++id, status, createdAt',
       facts: '++id, &key',
     });
+    // Versão 3: lotes de importação. Importações antigas (sem lote) são reconhecidas porque
+    // todas as linhas de uma importação foram gravadas no mesmo milissegundo; lançamentos
+    // feitos à mão nunca compartilham esse horário. Nada é apagado aqui.
+    this.version(3)
+      .stores({ transactions: '++id, date, type, status, billId, importId', imports: '++id, createdAt' })
+      .upgrade((tx) => adoptLegacyImports(tx.table('transactions'), tx.table('imports')));
+  }
+}
+
+/**
+ * Reconhece importações feitas antes dos lotes existirem: todas as linhas de uma importação
+ * foram gravadas no mesmo milissegundo, e lançamentos feitos à mão nunca compartilham esse
+ * horário. Cria um lote para cada grupo (marcado como "reconhecido pelo horário"). Não apaga nada.
+ */
+export async function adoptLegacyImports(transactions: Dexie.Table, imports: Dexie.Table) {
+  const all: Transaction[] = await transactions.toArray();
+  const groups = new Map<number, Transaction[]>();
+  for (const t of all) if (t.billId == null && t.importId == null) groups.set(t.createdAt, [...(groups.get(t.createdAt) ?? []), t]);
+  for (const [createdAt, list] of groups) {
+    if (list.length < 2) continue;
+    const importId = (await imports.add({ createdAt, count: list.length, legacy: true } satisfies ImportBatch)) as number;
+    for (const t of list) await transactions.update(t.id!, { importId });
   }
 }
 

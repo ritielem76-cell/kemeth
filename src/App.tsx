@@ -1,4 +1,4 @@
-import { ImportTxSheet } from './screens/ImportTx';
+import { ImportBatchesSheet, ImportTxSheet } from './screens/ImportTx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db/db';
@@ -50,6 +50,7 @@ function OverlayView({ o }: { o: Overlay }) {
     case 'start5': return <StartFive task={o.task} />;
     case 'now': return <NowSheet />;
     case 'importTx': return <ImportTxSheet />;
+    case 'imports': return <ImportBatchesSheet />;
     case 'capture': return <Capture mode={o.mode ?? 'capture'} stage={o.stage} />;
   }
 }

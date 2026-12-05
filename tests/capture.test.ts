@@ -212,7 +212,7 @@ describe('migração do banco', () => {
     await v1.table('settings').put({ id: 'main', theme: 'auto' });
     v1.close();
     const db = new KemethDB(name);
-    expect(db.verno).toBe(2);
+    expect(db.verno).toBe(3);
     expect((await db.tasks.toArray())[0]).toMatchObject({ title: 'Antiga', important: true });
     expect(await db.transactions.count()).toBe(1);
     expect((await db.settings.get('main'))?.theme).toBe('auto');
@@ -225,5 +225,23 @@ describe('campos sem rótulo', () => {
     const p = parseKemeth('KEMETH\nTAREFA: Montar a cama | Casa nova | Quarto | em andamento | 60 | depende de: Abrir as caixas\nCOMPRA: Parafusadeira | Casa nova | antes de: Montar a cama\nFIM');
     expect(p.tasks[0]).toMatchObject({ title: 'Montar a cama', project: 'Casa nova', area: 'Quarto', state: 'conf', claimed: 'and', minutes: 60, deps: ['Abrir as caixas'] });
     expect(p.purchases[0]).toMatchObject({ name: 'Parafusadeira', project: 'Casa nova', before: ['Montar a cama'] });
+  });
+});
+
+describe('migração para lotes de importação (versão 3)', () => {
+  it('reconhece importações antigas pelo horário e deixa o que foi feito à mão sem lote', async () => {
+    const name = 'mig3-' + Math.random();
+    const v2 = new Dexie(name);
+    v2.version(1).stores({ transactions: '++id, date, type, status, billId', bills: '++id, dueDate, paidAt', tasks: '++id, done, focusDate', blocks: '++id, date', logs: '++id, [blockId+date], date', settings: 'id' });
+    const t = (createdAt: number, description: string, billId?: number) => ({ type: 'expense', status: 'done', amountCents: 100, date: '2026-12-01', description, category: 'Outros', createdAt, billId });
+    await v2.table('transactions').bulkAdd([t(1000, 'imp A'), t(1000, 'imp B'), t(2000, 'imp C'), t(2000, 'imp D'), t(2000, 'imp E'), t(3000, 'à mão'), t(4000, 'conta', 7)]);
+    v2.close();
+    const db = new KemethDB(name);
+    const batches = await db.imports.toArray();
+    expect(batches.map((b) => [b.count, b.legacy])).toEqual([[2, true], [3, true]]);
+    const all = await db.transactions.toArray();
+    expect(all.filter((x) => x.importId).map((x) => x.description).sort()).toEqual(['imp A', 'imp B', 'imp C', 'imp D', 'imp E']);
+    expect(all.find((x) => x.description === 'à mão')!.importId).toBeUndefined();
+    expect(await db.transactions.count()).toBe(7); // nada apagado
   });
 });

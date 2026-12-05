@@ -1,5 +1,5 @@
 import type { KemethDB } from '../db/db';
-import type { Bill, HHMM, ISODate } from '../db/types';
+import type { Bill, HHMM, ISODate, Transaction } from '../db/types';
 import { nextMonthlyBill } from './finance';
 import { addDays } from './dates';
 
@@ -124,4 +124,15 @@ export async function applyReorganize(
     }
   }
   return moved;
+}
+
+/**
+ * Confirma um lançamento "a pagar" (ou "a receber"): passa a contar no saldo a partir de hoje.
+ * O vencimento original fica guardado em `dueDate`, para mostrar e para desfazer.
+ */
+export async function confirmPlanned(db: KemethDB, t: Transaction, today: ISODate) {
+  await db.transactions.update(t.id!, { status: 'done', date: today, dueDate: t.dueDate ?? t.date });
+}
+export async function undoConfirmPlanned(db: KemethDB, t: Transaction) {
+  await db.transactions.update(t.id!, { status: 'planned', date: t.dueDate ?? t.date, dueDate: undefined });
 }
