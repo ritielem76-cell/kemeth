@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db/db';
 import { AppContext, type Overlay, type Tab } from './context';
@@ -11,6 +11,9 @@ import { Finance } from './screens/Finance';
 import { SettingsSheet } from './screens/Settings';
 import { StartFive } from './screens/StartFive';
 import { ReorganizeSheet } from './screens/Reorganize';
+import { NowSheet } from './screens/Now';
+import { Capture } from './screens/Capture';
+import { installRipple, motionReduced } from './lib/fx';
 import {
   BillSheet,
   BlockSheet,
@@ -23,11 +26,11 @@ import {
   TxSheet,
 } from './screens/forms';
 
-const TABS: { tab: Tab; label: string; icon: IconName }[] = [
-  { tab: 'home', label: 'Hoje', icon: 'home' },
-  { tab: 'tasks', label: 'Tarefas', icon: 'tasks' },
-  { tab: 'routine', label: 'Rotina', icon: 'routine' },
-  { tab: 'finance', label: 'Finanças', icon: 'finance' },
+const TABS: { tab: Tab; label: string; icon: IconName; col: number }[] = [
+  { tab: 'home', label: 'Hoje', icon: 'home', col: 0 },
+  { tab: 'tasks', label: 'Tarefas', icon: 'tasks', col: 1 },
+  { tab: 'routine', label: 'Rotina', icon: 'routine', col: 3 },
+  { tab: 'finance', label: 'Finanças', icon: 'finance', col: 4 },
 ];
 
 function OverlayView({ o }: { o: Overlay }) {
@@ -44,21 +47,38 @@ function OverlayView({ o }: { o: Overlay }) {
     case 'reorganize': return <ReorganizeSheet />;
     case 'settings': return <SettingsSheet />;
     case 'start5': return <StartFive task={o.task} />;
+    case 'now': return <NowSheet />;
+    case 'capture': return <Capture mode={o.mode ?? 'capture'} stage={o.stage} />;
   }
 }
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('home');
+  const [dir, setDir] = useState<1 | -1>(1);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
-  const theme = useLiveQuery(() => db.settings.get('main').then((s) => s?.theme ?? 'auto'), []);
+  const settings = useLiveQuery(() => db.settings.get('main'), []);
+  const crystalRef = useRef<HTMLButtonElement>(null);
+  const theme = settings?.theme === 'dark' ? 'dark' : 'light'; // claro é a identidade; 'auto' antigo vale como claro
 
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
-    else delete root.dataset.theme;
-    const dark = theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#10151d' : '#f6f1e7');
+    root.dataset.theme = theme;
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme === 'dark' ? '#111614' : '#f2eee6');
   }, [theme]);
+
+  useEffect(() => {
+    const sys = matchMedia('(prefers-reduced-motion: reduce)');
+    const apply = () => {
+      const reduced = settings?.reducedMotion ?? sys.matches;
+      if (reduced) document.documentElement.dataset.motion = 'reduced';
+      else delete document.documentElement.dataset.motion;
+    };
+    apply();
+    sys.addEventListener('change', apply);
+    return () => sys.removeEventListener('change', apply);
+  }, [settings?.reducedMotion]);
+
+  useEffect(() => installRipple(), []);
 
   // botão "voltar" do Android fecha a folha aberta em vez de sair do app
   useEffect(() => {
@@ -73,40 +93,67 @@ export default function App() {
     if (history.state?.overlay) history.back();
     else setOverlay(null);
   }, []);
-  const go = useCallback((t: Tab) => {
-    setTab(t);
-    window.scrollTo(0, 0);
-  }, []);
+  const go = useCallback(
+    (t: Tab) => {
+      const from = TABS.find((x) => x.tab === tab)!.col, to = TABS.find((x) => x.tab === t)!.col;
+      setDir(to >= from ? 1 : -1);
+      setTab(t);
+      window.scrollTo(0, 0);
+    },
+    [tab],
+  );
+
+  function openNow() {
+    const c = crystalRef.current;
+    if (c && !motionReduced()) {
+      c.classList.remove('sweep');
+      void c.offsetWidth;
+      c.classList.add('sweep');
+      setTimeout(() => setOverlay({ kind: 'now' }), 140);
+    } else setOverlay({ kind: 'now' });
+  }
+
+  const col = TABS.find((x) => x.tab === tab)!.col;
+  const NavBtn = ({ t }: { t: (typeof TABS)[number] }) => (
+    <button aria-current={tab === t.tab ? 'page' : undefined} onClick={() => go(t.tab)}>
+      <span className={'pill' + (tab === t.tab ? ' pop-' + t.tab : '')} key={tab === t.tab ? 'on' : 'off'}>
+        <Icon name={t.icon} />
+      </span>
+      {t.label}
+    </button>
+  );
 
   return (
-    <AppContext.Provider value={{ tab, go, open: setOverlay, close }}>
+    <AppContext.Provider value={{ tab, dir, go, open: setOverlay, close }}>
       <ToastProvider>
         <main className="app">
-          {tab === 'home' && <Home />}
-          {tab === 'tasks' && <Tasks />}
-          {tab === 'routine' && <Routine />}
-          {tab === 'finance' && <Finance />}
+          <div key={tab} className={dir > 0 ? 'from-right' : 'from-left'}>
+            {tab === 'home' && <Home />}
+            {tab === 'tasks' && <Tasks />}
+            {tab === 'routine' && <Routine />}
+            {tab === 'finance' && <Finance />}
+          </div>
         </main>
+
+        <button
+          ref={crystalRef}
+          id="crystal"
+          className={'crystal' + (overlay ? ' gone' : '')}
+          onClick={openNow}
+        >
+          <i aria-hidden="true" />O que faço agora?
+        </button>
 
         <nav className="nav" aria-label="Navegação principal">
           <div className="nav-inner">
-            {TABS.slice(0, 2).map((t) => (
-              <button key={t.tab} aria-current={tab === t.tab ? 'page' : undefined} onClick={() => go(t.tab)}>
-                <span className="pill"><Icon name={t.icon} /></span>
-                {t.label}
-              </button>
-            ))}
+            <span className="nav-ind" aria-hidden="true" style={{ transform: `translateX(${col * 100}%)` }} />
+            {TABS.slice(0, 2).map((t) => <NavBtn key={t.tab} t={t} />)}
             <div>
-              <button className="add" aria-label="Registrar" onClick={() => setOverlay({ kind: 'quick' })}>
-                <Icon name="plus" size={28} />
+              <button className="add" aria-label="Contar" onClick={() => setOverlay({ kind: 'capture' })}>
+                <Icon name="pen" size={26} />
               </button>
             </div>
-            {TABS.slice(2).map((t) => (
-              <button key={t.tab} aria-current={tab === t.tab ? 'page' : undefined} onClick={() => go(t.tab)}>
-                <span className="pill"><Icon name={t.icon} /></span>
-                {t.label}
-              </button>
-            ))}
+            {TABS.slice(2).map((t) => <NavBtn key={t.tab} t={t} />)}
           </div>
         </nav>
 

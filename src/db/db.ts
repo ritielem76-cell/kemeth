@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Bill, RoutineBlock, RoutineLog, Settings, Task, Transaction } from './types';
+import type { Bill, Fact, Project, Purchase, Relato, RoutineBlock, RoutineLog, Settings, Task, Transaction } from './types';
 
 /**
  * Banco local (IndexedDB). Tudo fica apenas neste aparelho:
@@ -12,6 +12,10 @@ export class KemethDB extends Dexie {
   blocks!: EntityTable<RoutineBlock, 'id'>;
   logs!: EntityTable<RoutineLog, 'id'>;
   settings!: EntityTable<Settings, 'id'>;
+  projects!: EntityTable<Project, 'id'>;
+  purchases!: EntityTable<Purchase, 'id'>;
+  relatos!: EntityTable<Relato, 'id'>;
+  facts!: EntityTable<Fact, 'id'>;
 
   constructor(name = 'kemeth') {
     super(name);
@@ -23,6 +27,14 @@ export class KemethDB extends Dexie {
       blocks: '++id, date',
       logs: '++id, [blockId+date], date',
       settings: 'id',
+    });
+    // Versão 2: captura livre. Só acrescenta tabelas e um índice; nenhum dado existente muda.
+    this.version(2).stores({
+      tasks: '++id, done, focusDate, projectId',
+      projects: '++id, name',
+      purchases: '++id, projectId, done',
+      relatos: '++id, status, createdAt',
+      facts: '++id, &key',
     });
   }
 }

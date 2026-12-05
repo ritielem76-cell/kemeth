@@ -14,7 +14,13 @@ async function populated() {
   await db.tasks.add({ title: 'Relatório', steps: [{ id: 's1', text: 'Abrir', done: true }], important: true, urgent: false, focusDate: '2026-12-01', done: false, minutesStarted: 10, createdAt: 4 });
   const blockId = (await db.blocks.add({ title: 'Estudo', kind: 'study', start: '19:00', end: '20:00', flexible: true, weekdays: [2, 4], createdAt: 5 })) as number;
   await moveOccurrence(db, blockId, '2026-12-01', '2026-12-02', '18:00', '19:00');
-  await db.settings.put({ id: 'main', theme: 'dark', wakeTime: '07:00', sleepTime: '23:30', lastBackupAt: 123 });
+  await db.settings.put({ id: 'main', theme: 'dark', wakeTime: '07:00', sleepTime: '23:30', lastBackupAt: 123, reducedMotion: true });
+  const projectId = (await db.projects.add({ name: 'Casa', createdAt: 6 })) as number;
+  const relatoId = (await db.relatos.add({ text: 'Os móveis estão nas caixas.', status: 'organized', reply: 'KEMETH\nFIM', organizedAt: 8, itemCount: 2, createdAt: 7, updatedAt: 8 })) as number;
+  const montar = (await db.tasks.add({ title: 'Montar estante', steps: [], important: false, urgent: false, done: false, projectId, area: 'Sala', state: 'nc', minutes: 60, relatoId, createdAt: 9 })) as number;
+  await db.tasks.update(montar, { dependsOn: [montar - 1] });
+  await db.purchases.add({ name: 'Parafusos', projectId, forTaskIds: [montar], done: false, relatoId, createdAt: 10 });
+  await db.facts.add({ key: 'state:montar estante', text: 'Montar estante: não começou.', source: 'confirmado por você', createdAt: 11 });
   return db;
 }
 
@@ -79,6 +85,6 @@ describe('backup', () => {
 
   it('descreve o conteúdo antes de restaurar', async () => {
     const file = await exportData(await populated());
-    expect(describeBackup(file)).toMatch(/^3 lançamentos, 2 contas a pagar, 1 tarefa, 2 blocos de rotina, 1 configuração \(feito em/);
+    expect(describeBackup(file)).toMatch(/^3 lançamentos, 2 contas a pagar, 2 tarefas, 2 blocos de rotina, 1 configuração, 1 projeto, 1 compra, 1 relato, 1 fato confirmado \(feito em/);
   });
 });

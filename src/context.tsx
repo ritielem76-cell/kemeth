@@ -19,10 +19,14 @@ export type Overlay =
   | { kind: 'focusPicker' }
   | { kind: 'reorganize' }
   | { kind: 'settings' }
-  | { kind: 'start5'; task?: Task };
+  | { kind: 'start5'; task?: Task }
+  | { kind: 'now' }
+  | { kind: 'capture'; mode?: 'capture' | 'context'; stage?: 'write' | 'list' };
 
 interface AppCtx {
   tab: Tab;
+  /** Direção da última troca de aba, para a tela entrar pelo lado do toque. */
+  dir: 1 | -1;
   go: (t: Tab) => void;
   open: (o: Overlay) => void;
   close: () => void;

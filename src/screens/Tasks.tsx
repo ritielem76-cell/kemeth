@@ -7,17 +7,26 @@ import { Icon } from '../components/Icon';
 import { Check, Segmented, useToast } from '../components/ui';
 import { canAddFocus, MAX_DAILY_FOCUS, quadrant, QUADRANT_LABEL, sortTasks, stepProgress, type Quadrant } from '../lib/tasks';
 import { formatShortDate } from '../lib/dates';
+import { readyTasks } from '../lib/claude';
+import { goldBurst } from '../lib/fx';
 
 export function Tasks() {
   const { open } = useApp();
   const toast = useToast();
   const { date } = useNow();
   const tasks = useLiveQuery(() => db.tasks.toArray(), []);
+  const purchases = useLiveQuery(() => db.purchases.toArray(), []) ?? [];
+  const projects = useLiveQuery(() => db.projects.toArray(), []) ?? [];
   const [view, setView] = useState<'list' | 'matrix'>('list');
   const [quick, setQuick] = useState('');
 
   if (!tasks) return null;
   const openTasks = sortTasks(tasks.filter((t) => !t.done));
+  const ready = readyTasks(tasks, purchases);
+  const nameOf = (id: number) => tasks.find((x) => x.id === id)?.title;
+  const projectName = (id?: number) => projects.find((p) => p.id === id)?.name;
+  const openBuys = purchases.filter((b) => !b.done);
+  const boughtRecently = purchases.filter((b) => b.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
   const done = tasks.filter((t) => t.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
 
   async function addQuick(e: FormEvent) {
@@ -29,9 +38,10 @@ export function Tasks() {
     await db.tasks.add({ title, steps: [], important: false, urgent: false, done: false, createdAt: Date.now() });
   }
 
-  function toggleFocus(t: Task) {
+  function toggleFocus(t: Task, el: Element) {
     if (t.focusDate === date) return db.tasks.update(t.id!, { focusDate: undefined });
     if (!canAddFocus(tasks!, date)) return toast({ text: `Hoje já tem ${MAX_DAILY_FOCUS} prioridades. Tire uma para incluir outra.` });
+    goldBurst(el, 6);
     return db.tasks.update(t.id!, { focusDate: date });
   }
 
@@ -48,12 +58,20 @@ export function Tasks() {
         <button className="row-btn" onClick={() => open({ kind: 'task', task: t })}>
           <div className="grow">
             <div className="title">{t.title}</div>
-            {(p.total > 0 || t.dueDate || t.important || t.urgent) && (
+            {(p.total > 0 || t.dueDate || t.important || t.urgent || t.projectId || (t.state && t.state !== 'nc')) && (
               <div className="meta">
                 {t.important && <span className="tag accent">Importante</span>}
                 {t.urgent && <span className="tag attention">Urgente</span>}
+                {!t.done && t.state === 'conf' && <span className="tag attention">A confirmar</span>}
+                {!t.done && t.state === 'and' && <span className="tag accent">Em andamento</span>}
+                {t.projectId && <span className="tag earth">{[projectName(t.projectId), t.area].filter(Boolean).join(' · ')} </span>}
                 {t.dueDate && <span>prazo {formatShortDate(t.dueDate)} </span>}
                 {p.total > 0 && <span>· {p.done}/{p.total} etapas</span>}
+              </div>
+            )}
+            {!t.done && !ready.has(t.id!) && (
+              <div className="dep">
+                depois de: {[...(t.dependsOn ?? []).map(nameOf).filter(Boolean), ...purchases.filter((b) => !b.done && (b.forTaskIds ?? []).includes(t.id!)).map((b) => 'comprar ' + b.name)].join('; ')}
               </div>
             )}
           </div>
@@ -63,7 +81,7 @@ export function Tasks() {
             className={'icon-btn' + (isFocus ? ' on' : '')}
             aria-pressed={isFocus}
             aria-label={isFocus ? 'Tirar das prioridades de hoje' : 'Marcar como prioridade de hoje'}
-            onClick={() => toggleFocus(t)}
+            onClick={(e) => toggleFocus(t, e.currentTarget)}
           >
             <Icon name="star" filled={isFocus} />
           </button>
@@ -117,6 +135,36 @@ export function Tasks() {
             </section>
           );
         })}
+
+      {(openBuys.length > 0 || boughtRecently.length > 0) && (
+        <section className="card">
+          <h2>Compras</h2>
+          <div className="list">
+            {openBuys.map((b) => (
+              <div key={b.id} className="row">
+                <Check on={false} label={`Comprado: ${b.name}`} onToggle={() => db.purchases.update(b.id!, { done: true, doneAt: Date.now() })} />
+                <div className="grow">
+                  <div className="title">{b.name}</div>
+                  {(b.forTaskIds ?? []).length > 0 && <div className="meta">antes de: {(b.forTaskIds ?? []).map(nameOf).filter(Boolean).join('; ')}</div>}
+                </div>
+              </div>
+            ))}
+          </div>
+          {boughtRecently.length > 0 && (
+            <details>
+              <summary>Comprados ({boughtRecently.length})</summary>
+              <div className="list">
+                {boughtRecently.slice(0, 20).map((b) => (
+                  <div key={b.id} className="row done">
+                    <Check on label={`Desmarcar ${b.name}`} onToggle={() => db.purchases.update(b.id!, { done: false, doneAt: undefined })} />
+                    <div className="grow"><div className="title">{b.name}</div></div>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
+        </section>
+      )}
 
       {done.length > 0 && (
         <details className="card" style={{ paddingTop: 4, paddingBottom: 4 }}>

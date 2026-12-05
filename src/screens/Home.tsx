@@ -1,5 +1,7 @@
+import { useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
+import type { Task } from '../db/types';
 import { useApp, useNow } from '../context';
 import { Icon } from '../components/Icon';
 import { Check } from '../components/ui';
@@ -9,13 +11,19 @@ import { monthSummary, upcomingBills } from '../lib/finance';
 import { dayLoad, nextOccurrence, occurrencesOn } from '../lib/routine';
 import { focusTasks, MAX_DAILY_FOCUS, nextStep } from '../lib/tasks';
 import { setBlockStatus } from '../lib/actions';
+import { goldBurst, goldDissolve, tick10 } from '../lib/fx';
 
 const LOAD_TEXT = { leve: 'Dia leve', moderado: 'Dia moderado', cheio: 'Dia cheio' } as const;
 const BACKUP_REMINDER_DAYS = 14;
 
+/**
+ * Hoje: uma única caixa (as prioridades). O resto são linhas que se abrem quando você toca.
+ */
 export function Home() {
   const { open, go } = useApp();
   const { date, time } = useNow();
+  const lintel = useRef<HTMLElement>(null);
+  const [openLine, setOpenLine] = useState<'' | 'agenda' | 'money'>('');
 
   const tasks = useLiveQuery(() => db.tasks.toArray(), []);
   const blocks = useLiveQuery(() => db.blocks.toArray(), []);
@@ -41,49 +49,44 @@ export function Home() {
   const firstUse = Math.min(...[...tasks, ...blocks, ...txs, ...bills].map((x) => x.createdAt));
   const usedForAWeek = Number.isFinite(firstUse) && Date.now() - firstUse > 7 * 86_400_000;
   const backupDue =
-    usedForAWeek &&
-    (!settings?.lastBackupAt || Date.now() - settings.lastBackupAt > BACKUP_REMINDER_DAYS * 86_400_000);
+    usedForAWeek && (!settings?.lastBackupAt || Date.now() - settings.lastBackupAt > BACKUP_REMINDER_DAYS * 86_400_000);
   const [weekdayName, dayAndMonth] = formatLongDate(date).split(', ');
+
+  async function toggleFocus(t: Task, el: Element | null) {
+    const done = !t.done;
+    await db.tasks.update(t.id!, { done, doneAt: done ? Date.now() : undefined });
+    if (!done) return;
+    goldBurst(el, 12);
+    tick10();
+    // a última prioridade do dia: o fio de ouro se desfaz e se recompõe. Sem mensagem.
+    if (focus.every((x) => x.id === t.id || x.done)) setTimeout(() => goldDissolve(lintel.current), 420);
+  }
+
+  const toggleLine = (k: 'agenda' | 'money') => setOpenLine((v) => (v === k ? '' : k));
 
   return (
     <div className="screen">
       <header className="screen-head">
         <div>
           <h1 className="date-title">{weekdayName}</h1>
-          <div className="sub" style={{ fontSize: 17, color: 'var(--text)' }}>{dayAndMonth}</div>
+          <div style={{ fontSize: 17 }}>{dayAndMonth}</div>
           <div className="sub">
-            <span className="load-dots" aria-hidden="true">
-              <i className="on" />
-              <i className={load.load !== 'leve' ? 'on' : ''} />
-              <i className={load.load === 'cheio' ? 'on' : ''} />
-            </span>
             {LOAD_TEXT[load.load]}
             {settings?.sleepTime && <> · dormir às {settings.sleepTime}</>}
           </div>
+          <button className="lintel" aria-hidden="true" tabIndex={-1} onClick={() => goldDissolve(lintel.current)}>
+            <i ref={lintel} />
+          </button>
         </div>
         <button className="icon-btn" aria-label="Ajustes e backup" onClick={() => open({ kind: 'settings' })}>
-          <Icon name="gear" />
+          <Icon name="sliders" />
         </button>
       </header>
 
-      {urgentBills.length > 0 && (
-        <button className="notice" onClick={() => go('finance')}>
-          <span className="dot" />
-          <span style={{ flex: 1 }}>
-            {urgentBills.length === 1
-              ? `${urgentBills[0].name} ${relativeDue(urgentBills[0].dueDate, date)} · ${formatBRL(urgentBills[0].amountCents)}`
-              : `${urgentBills.length} contas vencem hoje ou já venceram`}
-          </span>
-          <Icon name="right" size={20} />
-        </button>
-      )}
-
-      {/* O que realmente importa hoje? */}
+      {/* A única caixa: o que realmente importa hoje */}
       <section className="card focus" aria-labelledby="focus-title">
         <div className="card-head">
-          <div>
-            <h2 id="focus-title">O que realmente importa hoje?</h2>
-          </div>
+          <h2 id="focus-title">O que realmente importa hoje</h2>
           {focus.length > 0 && (
             <button className="btn ghost small" onClick={() => open({ kind: 'focusPicker' })}>Alterar</button>
           )}
@@ -99,11 +102,7 @@ export function Home() {
               const step = nextStep(t);
               return (
                 <div key={t.id} className={'row' + (t.done ? ' done' : '')}>
-                  <Check
-                    on={t.done}
-                    label={`Concluir ${t.title}`}
-                    onToggle={() => db.tasks.update(t.id!, { done: !t.done, doneAt: t.done ? undefined : Date.now() })}
-                  />
+                  <Check on={t.done} label={`Concluir ${t.title}`} onToggle={(e) => toggleFocus(t, e.currentTarget)} />
                   <button className="row-btn" onClick={() => open({ kind: 'task', task: t })}>
                     <div className="grow">
                       <div className="title">{t.title}</div>
@@ -120,121 +119,132 @@ export function Home() {
             })}
           </div>
         )}
+      </section>
+
+      {/* Linhas que se abrem */}
+      <div>
         {leftover.length > 0 && (
-          <button className="notice calm" style={{ marginTop: 12 }} onClick={() => open({ kind: 'reorganize' })}>
+          <button className="notice calm" onClick={() => open({ kind: 'reorganize' })}>
             <span className="dot" />
             <span style={{ flex: 1 }}>
               {leftover.length === 1 ? '1 prioridade de outro dia ficou em aberto' : `${leftover.length} prioridades de outros dias ficaram em aberto`}. Decidir agora?
             </span>
           </button>
         )}
-      </section>
 
-      {/* Agora / próximo */}
-      <section className="card">
-        <div className="eyebrow">{next?.inProgress ? 'Agora' : 'Próximo'}</div>
-        {next ? (
-          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
-            <div style={{ fontSize: 20, fontWeight: 700 }}>{next.occ.block.title}</div>
-            <div className="num muted">{next.occ.block.start}–{next.occ.block.end}</div>
-          </div>
-        ) : (
-          <div className="muted">{occ.length ? 'Nada mais na agenda hoje.' : 'Agenda de hoje vazia.'}</div>
-        )}
-
-        {occ.length > 0 && (
-          <details style={{ marginTop: 8 }}>
-            <summary>Programação de hoje ({occ.length})</summary>
-            <div className="list">
-              {occ.map((o) => (
-                <div key={o.block.id} className={'row' + (o.status ? ' done' : '')}>
-                  <span className="time">{o.block.start}</span>
-                  <button className="row-btn" onClick={() => open({ kind: 'occurrence', occ: o })}>
-                    <div className="grow">
-                      <div className="title">{o.block.title}</div>
-                      {o.status === 'skipped' && <div className="meta">Não vai acontecer hoje</div>}
-                    </div>
-                  </button>
-                  <Check
-                    on={o.status === 'done'}
-                    label={`Marcar ${o.block.title} como feito`}
-                    onToggle={() => setBlockStatus(db, o.block.id!, date, o.status === 'done' ? null : 'done')}
-                  />
-                </div>
-              ))}
-            </div>
-          </details>
-        )}
-        {occ.length === 0 && (
-          <button className="btn ghost small" style={{ marginTop: 6, marginLeft: -10 }} onClick={() => go('routine')}>
-            Montar minha rotina
+        <div className={'xp' + (openLine === 'agenda' ? ' open' : '')}>
+          <button className="xph" aria-expanded={openLine === 'agenda'} onClick={() => (occ.length ? toggleLine('agenda') : go('routine'))}>
+            <span className="line-label">{next?.inProgress ? 'Agora' : 'Próximo'}</span>
+            {next ? (
+              <>
+                <span className="grow" style={{ flex: 1, fontWeight: 700 }}>{next.occ.block.title}</span>
+                <span className="num muted">{next.occ.block.start}–{next.occ.block.end}</span>
+              </>
+            ) : (
+              <span className="muted" style={{ flex: 1 }}>{occ.length ? 'Nada mais na agenda hoje' : 'Montar minha rotina'}</span>
+            )}
+            <Icon name="chev" size={16} />
           </button>
-        )}
-      </section>
-
-      {/* Dinheiro */}
-      <section aria-label="Resumo financeiro">
-        {hasFinance ? (
-          <div className="card">
-            <button className="card-link" onClick={() => go('finance')} aria-label="Abrir finanças">
-              <div className="stats" style={{ gap: 16 }}>
-                <div>
-                  <div className="eyebrow">Disponível agora</div>
-                  <div className={'value' + (summary.availableCents < 0 ? ' neg' : '')} style={{ fontSize: 20, fontWeight: 700 }}>
-                    {formatBRL(summary.availableCents)}
-                  </div>
-                </div>
-                <div>
-                  <div className="eyebrow">Sobra no fim do mês</div>
-                  <div className={'value' + (summary.leftoverCents < 0 ? ' neg' : '')} style={{ fontSize: 20, fontWeight: 700 }}>
-                    {formatBRL(summary.leftoverCents)}
-                  </div>
-                </div>
-              </div>
-            </button>
-            {soon.length > 0 && (
-              <div style={{ marginTop: 14, paddingTop: 10, borderTop: '1px solid var(--line)' }}>
-                <div className="eyebrow">Contas nos próximos 7 dias</div>
-                <div className="list">
-                  {soon.slice(0, 3).map((b) => (
-                    <div key={b.id} className="row" style={{ minHeight: 44 }}>
-                      <div className="grow">
-                        <span className="title">{b.name}</span>{' '}
-                        <span className={'meta' + (b.dueDate <= date ? ' neg' : '')}>
-                          · {relativeDue(b.dueDate, date)} ({formatShortDate(b.dueDate)})
-                        </span>
-                      </div>
-                      <span className="num">{formatBRL(b.amountCents)}</span>
+          {occ.length > 0 && (
+            <div className="xpb">
+              <div>
+                <div className="list it" style={{ paddingLeft: 2 }}>
+                  {occ.map((o) => (
+                    <div key={o.block.id} className={'row' + (o.status ? ' done' : '')}>
+                      <span className="time">{o.block.start}</span>
+                      <button className="row-btn" onClick={() => open({ kind: 'occurrence', occ: o })}>
+                        <div className="grow">
+                          <div className="title">{o.block.title}</div>
+                          {o.status === 'skipped' && <div className="meta">Não vai acontecer hoje</div>}
+                        </div>
+                      </button>
+                      <Check
+                        on={o.status === 'done'}
+                        label={`Marcar ${o.block.title} como feito`}
+                        onToggle={() => setBlockStatus(db, o.block.id!, date, o.status === 'done' ? null : 'done')}
+                      />
                     </div>
                   ))}
-                  {soon.length > 3 && <div className="meta">e mais {soon.length - 3}</div>}
                 </div>
               </div>
-            )}
-          </div>
-        ) : (
-          <div className="card">
-            <h2>Dinheiro</h2>
-            <div className="empty">
-              <p>Registre quanto você tem hoje para ver saldo e previsão do mês.</p>
-              <button className="btn soft" onClick={() => go('finance')}>Começar</button>
             </div>
-          </div>
+          )}
+        </div>
+
+        <div className={'xp' + (openLine === 'money' ? ' open' : '')}>
+          {hasFinance ? (
+            <>
+              <button className="xph" aria-expanded={openLine === 'money'} aria-label="Resumo financeiro" onClick={() => toggleLine('money')}>
+                <div className="pair">
+                  <div>
+                    <div className="label">Disponível</div>
+                    <div className={'value' + (summary.availableCents < 0 ? ' neg' : '')}>{formatBRL(summary.availableCents)}</div>
+                  </div>
+                  <div>
+                    <div className="label">Sobra no mês</div>
+                    <div className={'value' + (summary.leftoverCents < 0 ? ' neg' : '')}>{formatBRL(summary.leftoverCents)}</div>
+                  </div>
+                </div>
+                <Icon name="chev" size={16} />
+              </button>
+              <div className="xpb">
+                <div>
+                  <div className="it" style={{ paddingBottom: 12 }}>
+                    <div className="figures" style={{ marginTop: 0, paddingTop: 4, borderTop: 0 }}>
+                      <div><div className="label">Recebi no mês</div><div className="value">{formatBRL(summary.receivedCents)}</div></div>
+                      <div><div className="label">Gastei no mês</div><div className="value">{formatBRL(summary.spentCents)}</div></div>
+                      <div><div className="label">Falta pagar</div><div className="value">{formatBRL(summary.toPayCents)}</div></div>
+                      <div><div className="label">Ainda vou receber</div><div className="value">{formatBRL(summary.expectedIncomeCents)}</div></div>
+                    </div>
+                    {soon.length > 0 && (
+                      <div className="list" style={{ marginTop: 8 }}>
+                        {soon.slice(0, 3).map((b) => (
+                          <div key={b.id} className="row" style={{ minHeight: 44 }}>
+                            <div className="grow">
+                              <span className="title">{b.name}</span>{' '}
+                              <span className={'meta' + (b.dueDate <= date ? ' neg' : '')}>· {relativeDue(b.dueDate, date)} ({formatShortDate(b.dueDate)})</span>
+                            </div>
+                            <span className="num">{formatBRL(b.amountCents)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <button className="lk" style={{ marginLeft: -8 }} onClick={() => go('finance')}>Abrir finanças</button>
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : (
+            <button className="xph" onClick={() => go('finance')}>
+              <span className="line-label">Dinheiro</span>
+              <span className="muted" style={{ flex: 1 }}>Registrar quanto você tem hoje</span>
+              <Icon name="chev" size={16} />
+            </button>
+          )}
+        </div>
+
+        {urgentBills.length > 0 && (
+          <button className="notice" onClick={() => go('finance')}>
+            <span className="dot" />
+            <span style={{ flex: 1 }}>
+              {urgentBills.length === 1 ? (
+                <><strong>{urgentBills[0].name} {relativeDue(urgentBills[0].dueDate, date)}</strong> · {formatBRL(urgentBills[0].amountCents)}</>
+              ) : (
+                <strong>{urgentBills.length} contas vencem hoje ou já venceram</strong>
+              )}
+            </span>
+          </button>
         )}
-      </section>
 
-      <button className="btn block" onClick={() => open({ kind: 'reorganize' })}>
-        <Icon name="refresh" size={20} /> Reorganizar meu dia
-      </button>
-
-      {backupDue && (
-        <button className="notice calm" onClick={() => open({ kind: 'settings' })}>
-          <span className="dot" />
-          <span style={{ flex: 1 }}>
-            {settings?.lastBackupAt ? `Último backup há mais de ${BACKUP_REMINDER_DAYS} dias.` : 'Você ainda não fez um backup.'} Salvar uma cópia?
-          </span>
-        </button>
-      )}
+        {backupDue && (
+          <button className="notice calm" onClick={() => open({ kind: 'settings' })}>
+            <span className="dot" />
+            <span style={{ flex: 1 }}>
+              {settings?.lastBackupAt ? `Último backup há mais de ${BACKUP_REMINDER_DAYS} dias.` : 'Você ainda não fez um backup.'} Salvar uma cópia?
+            </span>
+          </button>
+        )}
+      </div>
     </div>
   );
 }

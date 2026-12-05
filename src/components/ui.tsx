@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Icon } from './Icon';
 
 /* ---------- Folha inferior ---------- */
@@ -132,7 +132,7 @@ export function Segmented<T extends string>({
   );
 }
 
-export function Check({ on, onToggle, label }: { on: boolean; onToggle: () => void; label: string }) {
+export function Check({ on, onToggle, label }: { on: boolean; onToggle: (e: MouseEvent<HTMLButtonElement>) => void; label: string }) {
   return (
     <span className="check-wrap">
       <button

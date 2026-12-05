@@ -26,6 +26,10 @@ const TABLE_LABEL: Record<string, [string, string]> = {
   blocks: ['bloco de rotina', 'blocos de rotina'],
   logs: ['registro da rotina', 'registros da rotina'],
   settings: ['configuração', 'configurações'],
+  projects: ['projeto', 'projetos'],
+  purchases: ['compra', 'compras'],
+  relatos: ['relato', 'relatos'],
+  facts: ['fato confirmado', 'fatos confirmados'],
 };
 const label = (name: string, n: number) => TABLE_LABEL[name]?.[n === 1 ? 0 : 1] ?? name;
 

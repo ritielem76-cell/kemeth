@@ -4,11 +4,11 @@ import { db } from '../db/db';
 import type { Settings } from '../db/types';
 import { useApp, useNow } from '../context';
 import { Icon } from '../components/Icon';
-import { Field, Segmented, Sheet, useToast } from '../components/ui';
+import { Field, Segmented, Sheet, Switch, useToast } from '../components/ui';
 import { describeBackup, downloadJSON, exportData, importData, validateBackup } from '../lib/backup';
 
 export async function saveSettings(patch: Partial<Omit<Settings, 'id'>>) {
-  const cur = (await db.settings.get('main')) ?? { id: 'main' as const, theme: 'auto' as const };
+  const cur = (await db.settings.get('main')) ?? { id: 'main' as const, theme: 'light' as const };
   await db.settings.put({ ...cur, ...patch });
 }
 
@@ -60,10 +60,18 @@ export function SettingsSheet() {
           <h2>Aparência</h2>
           <Segmented
             label="Tema"
-            value={settings?.theme ?? 'auto'}
+            value={settings?.theme === 'dark' ? 'dark' : 'light'}
             onChange={(theme) => saveSettings({ theme })}
-            options={[{ value: 'auto', label: 'Automático' }, { value: 'light', label: 'Claro' }, { value: 'dark', label: 'Escuro' }]}
+            options={[{ value: 'light', label: 'Claro' }, { value: 'dark', label: 'Escuro' }]}
           />
+          <div style={{ marginTop: 8 }}>
+            <Switch
+              label="Movimento reduzido"
+              hint="Troca as animações por transições curtas, sem deslocamento nem pó de ouro."
+              checked={settings?.reducedMotion ?? matchMedia('(prefers-reduced-motion: reduce)').matches}
+              onChange={(v) => saveSettings({ reducedMotion: v })}
+            />
+          </div>
         </section>
 
         <section className="card">
@@ -105,7 +113,7 @@ export function SettingsSheet() {
         <section className="card">
           <h2>Privacidade</h2>
           <p className="muted small" style={{ margin: 0 }}>
-            O Kemeth não tem servidor, conta nem conexão com bancos. Nada do que você registra sai deste aparelho, a não ser os backups que você mesma exporta.
+            O Kemeth não tem servidor, conta nem conexão com bancos. Nada do que você registra sai deste aparelho, a não ser os backups que você exporta e os textos que você mesma copia para o Claude.
           </p>
         </section>
       </div>

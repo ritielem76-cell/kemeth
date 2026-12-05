@@ -72,6 +72,66 @@ export interface Task {
   doneAt?: number;
   /** Minutos acumulados com "Começar por 5 minutos". */
   minutesStarted?: number;
+  /* --- Campos vindos da captura livre ("Contar"). Todos opcionais. --- */
+  /** Projeto a que pertence (ex.: Casa). */
+  projectId?: number;
+  /** Ambiente ou parte do projeto (ex.: Quarto). */
+  area?: string;
+  /** Estado enquanto não está concluída. Ausente = não começou. */
+  state?: TaskState;
+  /** Tarefas que precisam estar concluídas antes desta. */
+  dependsOn?: number[];
+  /** Estimativa em minutos. */
+  minutes?: number;
+  /** Relato de onde a tarefa veio. */
+  relatoId?: number;
+  createdAt: number;
+}
+
+/** 'nc' = não começou · 'and' = em andamento · 'conf' = a confirmar com você. */
+export type TaskState = 'nc' | 'and' | 'conf';
+
+/* ---------- Captura livre ---------- */
+
+export interface Project {
+  id?: number;
+  name: string;
+  createdAt: number;
+}
+
+/** Algo a comprar, geralmente antes de uma tarefa. */
+export interface Purchase {
+  id?: number;
+  name: string;
+  projectId?: number;
+  /** Tarefas que dependem desta compra. */
+  forTaskIds?: number[];
+  done: boolean;
+  doneAt?: number;
+  relatoId?: number;
+  createdAt: number;
+}
+
+/** O texto livre exatamente como você escreveu ou ditou. Nunca é apagado ao organizar. */
+export interface Relato {
+  id?: number;
+  text: string;
+  status: 'draft' | 'organized';
+  /** Última resposta do Claude colada para este relato. */
+  reply?: string;
+  organizedAt?: number;
+  itemCount?: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Algo que você confirmou ou corrigiu. Vai junto nos resumos para o Claude. */
+export interface Fact {
+  id?: number;
+  /** Chave para não repetir o mesmo fato (ex.: 'state:montar guarda-roupa'). */
+  key: string;
+  text: string;
+  source: string;
   createdAt: number;
 }
 
@@ -117,7 +177,10 @@ export interface RoutineLog {
 
 export interface Settings {
   id: 'main';
+  /** 'auto' existia em versões antigas e hoje vale como claro. */
   theme: 'auto' | 'light' | 'dark';
+  /** Movimento reduzido. Ausente = segue a configuração do celular. */
+  reducedMotion?: boolean;
   wakeTime?: HHMM;
   sleepTime?: HHMM;
   lastBackupAt?: number;

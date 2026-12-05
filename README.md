@@ -11,6 +11,9 @@ ferramentas para **recomeçar** quando o dia sai do planejado.
 - Não há servidor, conta, rastreamento nem integração bancária.
 - Todos os dados ficam no **IndexedDB do próprio aparelho**.
 - O único caminho de saída dos dados é o backup `.json` que a própria usuária exporta.
+- **Claude sem custo extra e sem envio automático**: o Kemeth nunca chama nenhuma API. Em
+  "Contar" e "Conversar com Claude", ele monta um texto que a usuária vê por inteiro, escolhe
+  o que entra, copia e cola no Claude que já usa; depois cola a resposta de volta.
 
 ## Versão 0.1 (Etapa 1)
 
@@ -22,7 +25,17 @@ ferramentas para **recomeçar** quando o dia sai do planejado.
 | **Reorganizar meu dia** | Para cada prioridade e atividade flexível pendente: manter, amanhã ou tirar de hoje |
 | **Rotina** | Blocos fixos e flexíveis, recorrentes ou avulsos; visão de dia e semana; marcar feito, mover ou "hoje não" |
 | **Finanças** | Entradas, gastos, previstos, contas a pagar (mensais se renovam ao pagar), disponível, falta pagar, sobra no fim do mês, gastos por categoria com sinal de "acima do mês anterior" |
-| **Ajustes** | Tema claro/escuro/automático, horários de sono, backup e restauração |
+| **Ajustes** | Tema claro (padrão) ou escuro, movimento reduzido, horários de sono, backup e restauração |
+
+## Versão 0.2 — identidade visual e "Contar"
+
+| Área | O que faz |
+|---|---|
+| **Identidade** | Fundo calcário fixo, paleta de folhas, terra e ouro discreto; títulos em Literata, texto em Atkinson Hyperlegible; menos caixas |
+| **Contar** (botão central) | Relato livre (escrito ou pelo microfone do teclado). O Kemeth prepara o texto para o Claude, lê o bloco `KEMETH` da resposta, **pergunta** antes de aceitar qualquer "em andamento" ou "feito", e mostra um plano progressivo (primeiro o próximo passo) para aprovar. O relato original fica salvo; correções viram fatos confirmados e evitam duplicatas |
+| **O que faço agora?** (cristal) | Energia e tempo livre → uma ação, com duração e motivo. "Reorganizar meu dia" e "Conversar com Claude" ficam aqui |
+| **Compras** | Itens do plano aparecem em Tarefas; uma tarefa que depende de compra só é sugerida depois |
+| **Movimento** | Pó de ouro ao concluir, véu de luz no toque, painéis que nascem do botão; tudo desligável em "Movimento reduzido" |
 
 ## Arquitetura
 
@@ -37,6 +50,9 @@ src/
     tasks.ts     prioridades (máx. 3/dia), matriz, ações iniciais
     actions.ts   operações transacionais (pagar conta, mover bloco, reorganizar)
     backup.ts    exportar/validar/importar
+    claude.ts    texto para o Claude, leitura do bloco KEMETH, aprovação do plano
+    now.ts       "O que faço agora?" (regras locais)
+    fx.ts        efeitos de toque e pó de ouro
   components/  ícones e componentes de interface
   screens/     telas e formulários
   context.tsx  navegação e relógio do app

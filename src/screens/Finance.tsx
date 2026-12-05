@@ -63,19 +63,22 @@ export function Finance() {
         </section>
       ) : (
         <>
-          <section className="card">
+          <section className="money-head">
             <div className="eyebrow">{isCurrent ? 'Disponível agora' : `Saldo em ${formatShortDate(ref)}`}</div>
             <div className={'big-number' + (s.availableCents < 0 ? ' neg' : '')}>{formatBRL(s.availableCents)}</div>
             <div className="muted small" style={{ marginTop: 6 }}>
               Depois de pagar o que está registrado, sobra{' '}
               <strong className={s.leftoverCents < 0 ? 'neg' : 'pos'}>{formatBRL(s.leftoverCents)}</strong> no fim do mês.
             </div>
-            <div className="figures">
-              <div><div className="label">Recebi no mês</div><div className="value">{formatBRL(s.receivedCents)}</div></div>
-              <div><div className="label">Gastei no mês</div><div className="value">{formatBRL(s.spentCents)}</div></div>
-              <div><div className="label">Falta pagar</div><div className="value">{formatBRL(s.toPayCents)}</div></div>
-              <div><div className="label">Ainda vou receber</div><div className="value">{formatBRL(s.expectedIncomeCents)}</div></div>
-            </div>
+            <details className="month-details">
+              <summary>Detalhes do mês</summary>
+              <div className="figures">
+                <div><div className="label">Recebi no mês</div><div className="value">{formatBRL(s.receivedCents)}</div></div>
+                <div><div className="label">Gastei no mês</div><div className="value">{formatBRL(s.spentCents)}</div></div>
+                <div><div className="label">Falta pagar</div><div className="value">{formatBRL(s.toPayCents)}</div></div>
+                <div><div className="label">Ainda vou receber</div><div className="value">{formatBRL(s.expectedIncomeCents)}</div></div>
+              </div>
+            </details>
           </section>
 
           <div className="btn-row">

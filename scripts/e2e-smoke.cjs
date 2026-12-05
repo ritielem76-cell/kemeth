@@ -40,17 +40,18 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   const today = await page.evaluate(() => new Date().toISOString().slice(0, 10)).catch(() => null);
 
   await page.goto(URL);
-  await page.waitForSelector('text=O que realmente importa hoje?');
+  await page.waitForSelector('text=O que realmente importa hoje');
   const dateOf = (offset) =>
     page.evaluate((o) => {
       const d = new Date();
       d.setDate(d.getDate() + o);
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }, offset);
+  await page.waitForTimeout(500);
   await shot('01-inicio-vazio');
 
   step('Finanças: saldo inicial');
-  await page.getByRole('button', { name: 'Começar' }).click();
+  await page.getByRole('button', { name: 'Finanças', exact: true }).click();
   await page.getByRole('button', { name: 'Registrar saldo' }).click();
   await sheet().getByLabel('Valor (R$)').fill('1.500,00');
   await sheet().getByRole('button', { name: 'Saldo inicial' }).click();
@@ -104,6 +105,7 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   await sheet().getByRole('button', { name: 'Salvar' }).click();
   await page.getByRole('button', { name: 'Marcar como prioridade de hoje' }).first().click();
   await page.waitForTimeout(200);
+  await page.waitForTimeout(500);
   await shot('03-tarefas');
 
   step('Rotina');
@@ -124,6 +126,7 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   await sheet().getByRole('switch', { name: 'Horário flexível' }).click();
   await sheet().getByRole('button', { name: 'Salvar' }).click();
   await page.waitForTimeout(200);
+  await page.waitForTimeout(500);
   await shot('04-rotina-dia');
   await page.getByRole('button', { name: 'Semana', exact: true }).click();
   await shot('05-rotina-semana');
@@ -137,6 +140,7 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   step('Tela inicial completa');
   await page.getByRole('button', { name: 'Hoje', exact: true }).click();
   await page.waitForSelector('text=Escrever relatório do DEPCER');
+  await page.waitForTimeout(500);
   await shot('06-inicio');
 
   step('Começar por 5 minutos');
@@ -151,8 +155,13 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   await page.waitForSelector('text=Próxima etapa: Listar as ações do mês');
   await page.getByRole('button', { name: 'Fechar' }).click();
 
-  step('Reorganizar meu dia');
-  await page.getByRole('button', { name: 'Reorganizar meu dia' }).click();
+  step('O que faço agora? (cristal)');
+  await page.getByRole('button', { name: 'O que faço agora?' }).click();
+  await sheet().getByRole('button', { name: 'Baixa' }).click();
+  await page.waitForTimeout(600);
+  await shot('08a-o-que-faco-agora');
+  step('Reorganizar meu dia (dentro de "O que faço agora?")');
+  await sheet().getByRole('button', { name: 'Reorganizar meu dia' }).click();
   await page.waitForSelector('text=Atividades flexíveis');
   await shot('08-reorganizar');
   const studyRow = sheet().locator('.row', { hasText: 'Leitura da faculdade' });
@@ -200,8 +209,65 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   await page.waitForSelector('text=R$ 1.400,10');
   await shot('10-financas-escuro');
 
+  step('Contar: relato livre → Claude (copiar/colar) → confirmar → plano');
+  await page.getByRole('button', { name: 'Contar', exact: true }).click();
+  const full = page.getByRole('dialog', { name: 'Contar' });
+  await full.waitFor();
+  const seed = await full.getByLabel('Seu relato').inputValue();
+  if (!seed.includes('móveis')) throw new Error('texto inicial da casa ausente');
+  await page.waitForTimeout(700);
+  await shot('11-contar');
+  await full.getByRole('button', { name: 'Organizar este relato' }).click();
+  const share = page.getByRole('dialog', { name: 'Organizar' });
+  const preview = await share.getByLabel('Texto que será copiado').textContent();
+  if (!preview.includes('KEMETH') || !preview.includes('móveis')) throw new Error('prévia do texto incompleta');
+  await page.waitForTimeout(700);
+  await shot('12-contar-previa');
+  await share.getByPlaceholder('Cole a resposta inteira').fill(
+    'Aqui está o plano.\n\nKEMETH\nPROJETO: Casa nova\n' +
+      'TAREFA: Abrir as caixas do quarto | Casa nova | Quarto | não começou | 30\n' +
+      'TAREFA: Montar a cama | Casa nova | Quarto | em andamento | 60 | depende de: Abrir as caixas do quarto\n' +
+      'COMPRA: Parafusadeira | Casa nova | antes de: Montar a cama\n' +
+      'PERGUNTA: Qual cômodo você quer usar primeiro?\n' +
+      'PRIMEIRO PASSO: Abrir as caixas do quarto\nSOBRECARGA: sim\nFIM',
+  );
+  await share.getByRole('button', { name: 'Ler a resposta' }).click();
+  const conf = page.getByRole('dialog', { name: 'Confirmar' });
+  await conf.waitFor();
+  await page.waitForTimeout(700);
+  await shot('13-contar-confirmar');
+  await conf.getByRole('button', { name: 'Não, ainda não' }).click(); // "em andamento" nunca é aceito sem confirmar
+  await page.waitForTimeout(400);
+  await conf.getByPlaceholder('Sua resposta').fill('O quarto');
+  await conf.getByRole('button', { name: 'Continuar' }).click();
+  const plan = page.getByRole('dialog', { name: 'Plano' });
+  await plan.waitFor();
+  await page.waitForSelector('text=Abrir as caixas do quarto');
+  await page.waitForTimeout(700);
+  await shot('14-contar-plano');
+  await plan.getByRole('button', { name: 'Aprovar plano' }).click();
+  await page.getByRole('dialog', { name: 'Relatos' }).waitFor();
+  await page.waitForSelector('text=Plano aprovado');
+  await page.waitForTimeout(400);
+  await shot('15-contar-relatos');
+  await page.getByRole('button', { name: 'Voltar' }).click();
+  await page.getByRole('button', { name: 'Fechar' }).click();
+  await page.getByRole('button', { name: 'Tarefas', exact: true }).click();
+  await page.waitForSelector('text=Montar a cama');
+  await page.waitForSelector('text=Parafusadeira');
+  const state = await page.evaluate(async () => {
+    const req = indexedDB.open('kemeth');
+    const db = await new Promise((r) => (req.onsuccess = () => r(req.result)));
+    const all = await new Promise((r) => { const q = db.transaction('tasks').objectStore('tasks').getAll(); q.onsuccess = () => r(q.result); });
+    db.close();
+    return all.filter((t) => t.title === 'Montar a cama').map((t) => t.state);
+  });
+  if (JSON.stringify(state) !== '["nc"]') throw new Error('estado de "Montar a cama" deveria ser não começou: ' + JSON.stringify(state));
+  await page.waitForTimeout(500);
+  await shot('16-tarefas-com-plano');
+
   step('Botão voltar do Android fecha a folha');
-  await page.getByRole('button', { name: 'Registrar' }).click();
+  await page.getByRole('button', { name: 'O que faço agora?' }).click();
   await page.waitForSelector('.sheet');
   await page.goBack();
   await page.waitForSelector('.sheet', { state: 'detached' });
@@ -212,7 +278,7 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   await page.reload();
   await ctx.setOffline(true);
   await page.reload();
-  await page.waitForSelector('text=O que realmente importa hoje?', { timeout: 5000 });
+  await page.waitForSelector('text=O que realmente importa hoje', { timeout: 5000 });
   step('Fonte Atkinson Hyperlegible carregada sem internet');
   const font = await page.evaluate(async () => {
     await document.fonts.ready;
@@ -221,6 +287,8 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   });
   console.log('   fonte:', JSON.stringify(font));
   if (!font.check || !font.loaded.includes('400') || !font.loaded.includes('700')) throw new Error('fonte não carregou offline');
+  const titleFont = await page.evaluate(async () => { await document.fonts.ready; return document.fonts.check('500 24px Literata') && [...document.fonts].some((f) => f.family.includes('Literata') && f.status === 'loaded'); });
+  if (!titleFont) throw new Error('Literata não carregou offline');
   await ctx.setOffline(false);
   if (external.size) throw new Error('requisições externas: ' + [...external].join(', '));
   console.log('   nenhuma requisição para fora do app');
