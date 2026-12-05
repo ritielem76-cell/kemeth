@@ -25,12 +25,19 @@ export async function logFocusTime(f: FocusSession, elapsedMs: number): Promise<
   return logged;
 }
 
-/** Se o tempo acabou e ainda não foi avisado: registra o tempo, marca o fim e devolve true. */
+/**
+ * Se o tempo acabou e ainda não foi avisado: registra o tempo, marca o fim e devolve true.
+ * Numa transação que relê o foco: com o Kemeth aberto em dois lugares, só um registra e avisa.
+ */
 export async function settleFocus(f: FocusSession | undefined, now = Date.now()): Promise<boolean> {
   if (!f || f.phase !== 'running' || f.pausedLeft !== null || now < f.endsAt) return false;
-  const logged = await logFocusTime(f, f.total);
-  await saveFocus({ ...f, phase: 'end', logged, alerted: true, endedAt: f.endsAt });
-  return true;
+  return db.transaction('rw', db.settings, db.tasks, async () => {
+    const cur = (await db.settings.get('main'))?.focus;
+    if (!cur || cur.phase !== 'running' || cur.pausedLeft !== null || cur.endsAt !== f.endsAt || now < cur.endsAt) return false;
+    const logged = await logFocusTime(cur, cur.total);
+    await saveFocus({ ...cur, phase: 'end', logged, alerted: true, endedAt: cur.endsAt });
+    return true;
+  });
 }
 
 /** O app não deve recarregar sozinho (atualização) enquanto houver foco correndo. */

@@ -193,12 +193,12 @@ export async function askNotify() {
 }
 
 /** Mostra uma notificação do sistema (som e vibração do próprio Android). Não para a música. */
-export async function notifyEnd(title: string) {
+export async function notifyEnd(title: string, extra = '') {
   try {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     const reg = await navigator.serviceWorker?.getRegistration();
     const opts = {
-      body: `${title} · tempo encerrado`,
+      body: `${title} · tempo encerrado${extra ? ` · ${extra}` : ''}`,
       tag: 'kemeth-foco',
       renotify: true, // toca de novo mesmo se já houver uma notificação do foco
       requireInteraction: true, // fica na tela até você tocar
@@ -214,6 +214,44 @@ export async function notifyEnd(title: string) {
     /* sem notificações */
   }
 }
+
+/**
+ * Aviso fora do app, no estilo despertador: a notificação toca e vibra de novo a cada
+ * `everyMs`, até você tocar nela, voltar ao Kemeth, ou passar `maxMs`.
+ * (Cada repetição usa o som escolhido nas configurações de notificação do Kemeth no Android.)
+ */
+let loopTimer = 0;
+let loopUntil = 0;
+export function startNotifyLoop(title: string, everyMs = 6000, maxMs = 60_000) {
+  stopNotifyLoop();
+  loopUntil = Date.now() + maxMs;
+  let n = 0;
+  const ring = () => {
+    if (Date.now() > loopUntil) return stopNotifyLoop(false);
+    n++;
+    void notifyEnd(title, n > 1 ? `${n}º aviso · toque para parar` : 'toque para parar');
+    loopTimer = window.setTimeout(ring, everyMs);
+  };
+  ring();
+}
+/** Para as repetições. `clear` também tira a notificação da tela (ao voltar ao app). */
+export function stopNotifyLoop(clear = false) {
+  clearTimeout(loopTimer);
+  loopTimer = 0;
+  loopUntil = 0;
+  if (clear)
+    void navigator.serviceWorker
+      ?.getRegistration()
+      .then((r) => r?.getNotifications({ tag: 'kemeth-foco' }))
+      .then((list) => list?.forEach((x) => x.close()))
+      .catch(() => {});
+}
+export const notifyLooping = () => loopTimer !== 0;
+
+// tocar na notificação (service worker) para as repetições
+navigator.serviceWorker?.addEventListener?.('message', (e: MessageEvent) => {
+  if (e.data?.type === 'kemeth-foco-visto') stopNotifyLoop();
+});
 
 /* ---------- Tela acesa ---------- */
 

@@ -335,6 +335,7 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   await page.waitForSelector('text=R$ 1.204,20');
 
   step('Foco: o tempo acaba (sino), tarefa rápida no mesmo ambiente, Concluí → próxima');
+  await page.goto('about:blank'); // uma aba do Kemeth por vez (cada aba de teste tem o seu relógio)
   const p2 = await ctx.newPage();
   await p2.addInitScript(() => {
     window.__som = 0;
@@ -412,13 +413,22 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   await p3.waitForFunction(() => window.__notif.length > 0, null, { timeout: 5000 });
   const n = await p3.evaluate(() => ({ ...window.__notif[0].o, title: window.__notif[0].t, som: window.__som }));
   if (!(n.requireInteraction === true && n.silent === false && n.renotify === true && n.vibrate.length && n.som === 0)) throw new Error('notificação de fim: ' + JSON.stringify(n));
-  await p3.evaluate(() => { window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')); });
+  await p3.clock.runFor('00:13');
+  const repetidas = await p3.evaluate(() => window.__notif.length);
+  if (repetidas < 3) throw new Error('o aviso deveria repetir a cada 6 s; avisos: ' + repetidas);
+  await p3.evaluate(() => { window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')); }); // voltou ao app
+  await p3.clock.runFor('00:20');
+  if ((await p3.evaluate(() => window.__notif.length)) !== repetidas) throw new Error('voltar ao app deveria parar as repetições');
   await p3.getByText('Tempo encerrado').waitFor();
   await p3.getByRole('button', { name: 'Parar por agora' }).click();
+  await p3.getByRole('dialog', { name: 'Foco' }).waitFor({ state: 'detached' });
+  await p3.getByRole('button', { name: /Voltar ao foco/ }).waitFor({ state: 'detached' }); // gravado
   await p3.close();
   const focoAberto2 = page.getByRole('dialog', { name: 'Foco' });
   if (await focoAberto2.isVisible()) await focoAberto2.getByRole('button', { name: 'Fechar' }).click();
 
+  await page.goto(URL);
+  await page.getByRole('button', { name: 'Finanças', exact: true }).click();
   step('Botão voltar do Android fecha a folha');
   await page.getByRole('button', { name: 'O que faço agora?' }).click();
   await page.waitForSelector('.sheet');

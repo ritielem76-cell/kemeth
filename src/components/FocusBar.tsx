@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FocusSession } from '../db/types';
-import { notifyEnd, primeAudio, startAlarm, stopAlarm } from '../lib/focus';
+import { notifyEnd, primeAudio, startAlarm, startNotifyLoop, stopAlarm, stopNotifyLoop } from '../lib/focus';
 import { focusLeft, focusState, settleFocus } from '../lib/focusSession';
 
 /**
@@ -25,7 +25,7 @@ export function FocusWatcher({ session, focusOpen, openFocus }: { session?: Focu
       const visible = document.visibilityState === 'visible';
       // Fora do app: a notificação do sistema é o aviso (o som da página não toca em segundo plano).
       // De volta ao app muito depois: sem alarme atrasado; a tela mostra a que horas terminou.
-      if (!visible) void notifyEnd(session!.title);
+      if (!visible) startNotifyLoop(session!.title);
       else if (!late && !(await startAlarm())) void notifyEnd(session!.title);
       if (!focusOpen) openFocus();
     };
@@ -52,8 +52,17 @@ export function FocusWatcher({ session, focusOpen, openFocus }: { session?: Focu
     return () => document.removeEventListener('pointerdown', onTap, true);
   }, [!!session]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!session || session.phase !== 'end') stopAlarm();
+    if (!session || session.phase !== 'end') {
+      stopAlarm();
+      stopNotifyLoop();
+    }
   }, [session]);
+  // voltou ao Kemeth: as repetições do aviso param e a notificação sai da tela
+  useEffect(() => {
+    const onVisible = () => document.visibilityState === 'visible' && stopNotifyLoop(true);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
 
   return null;
 }
