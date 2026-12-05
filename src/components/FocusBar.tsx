@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FocusSession } from '../db/types';
-import { audioReady, buzz, chime, notifyEnd, primeAudio } from '../lib/focus';
+import { buzz, chime, ensureAudio, notifyEnd, primeAudio } from '../lib/focus';
 import { focusLeft, focusState, settleFocus } from '../lib/focusSession';
 
 /**
@@ -21,13 +21,9 @@ export function FocusWatcher({ session, focusOpen, openFocus }: { session?: Focu
       if (done.current === session!.endsAt || Date.now() < session!.endsAt) return;
       done.current = session!.endsAt;
       if (!(await settleFocus(session))) return;
-      if (document.visibilityState === 'visible' && audioReady()) {
-        chime();
-        buzz();
-      } else {
-        buzz();
-        void notifyEnd(session!.title);
-      }
+      buzz();
+      if (document.visibilityState === 'visible' && (await ensureAudio())) chime();
+      else void notifyEnd(session!.title);
       if (!focusOpen) openFocus();
     };
     void check();

@@ -5,6 +5,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 // base relativa: o app funciona tanto na raiz quanto numa subpasta (ex.: GitHub Pages)
 export default defineConfig({
   base: './',
+  // data e hora da publicação, mostradas em Ajustes (para saber se o app já atualizou)
+  define: { __BUILD__: JSON.stringify(new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })) },
   plugins: [
     react(),
     VitePWA({

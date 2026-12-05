@@ -41,6 +41,20 @@ export function primeAudio() {
 /** O áudio só toca se foi liberado por um toque nesta abertura do app. */
 export const audioReady = () => ctx?.state === 'running';
 
+/**
+ * Tenta deixar o áudio pronto sem um toque novo (funciona se houve algum toque desde que o app abriu;
+ * o Android pode ter suspendido o áudio enquanto o app estava em segundo plano).
+ */
+export async function ensureAudio(): Promise<boolean> {
+  try {
+    ctx ??= new AudioContext();
+    if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 400))]);
+    return ctx.state === 'running';
+  } catch {
+    return false;
+  }
+}
+
 /** Sino suave de 3 notas, tocado 2 vezes. Volume moderado, sem estridência. */
 export function chime() {
   if (!ctx) return;
@@ -50,7 +64,7 @@ export function chime() {
   for (const rep of [0, 1.9]) {
     notes.forEach((f, i) => {
       const at = t0 + rep + i * 0.22;
-      for (const [mult, vol] of [[1, 0.16], [2.76, 0.03]] as const) {
+      for (const [mult, vol] of [[1, 0.32], [2.76, 0.05]] as const) {
         // fundamental + um parcial agudo fraco: timbre de sino
         const o = ctx!.createOscillator();
         const g = ctx!.createGain();
