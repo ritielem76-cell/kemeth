@@ -21,6 +21,7 @@ export type Overlay =
   | { kind: 'settings' }
   | { kind: 'start5'; task?: Task }
   | { kind: 'now' }
+  | { kind: 'importTx' }
   | { kind: 'capture'; mode?: 'capture' | 'context'; stage?: 'write' | 'list' };
 
 interface AppCtx {

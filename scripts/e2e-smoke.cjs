@@ -267,6 +267,24 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   await page.waitForTimeout(500);
   await shot('16-tarefas-com-plano');
 
+  step('Importar planilha (colada da conversa com o Claude)');
+  await page.getByRole('button', { name: 'Finanças', exact: true }).click();
+  const hoje = await dateOf(0);
+  await page.getByRole('button', { name: 'Importar planilha' }).click();
+  await sheet().getByPlaceholder('Cole a resposta inteira').fill(
+    'KEMETH-FINANCAS\ndata | descrição | valor | tipo | categoria | situação\n' +
+      `${hoje} | Mercado | 45,90 | gasto | Alimentação | pago\n` +
+      `${hoje} | Farmácia | 20 | gasto | Saúde | pago\n` +
+      '| Sem data | 10 | gasto | Outros | pago\nFIM',
+  );
+  await sheet().getByRole('button', { name: 'Conferir as linhas' }).click();
+  await page.waitForSelector('text=Não dá para importar');
+  await page.waitForTimeout(400);
+  await shot('17-importar-planilha');
+  await sheet().getByRole('button', { name: 'Importar 2 lançamentos' }).click();
+  await page.waitForSelector('text=2 lançamentos importados');
+  await page.waitForSelector('text=R$ 1.334,20'); // 1.400,10 − 45,90 − 20,00
+
   step('Botão voltar do Android fecha a folha');
   await page.getByRole('button', { name: 'O que faço agora?' }).click();
   await page.waitForSelector('.sheet');

@@ -59,6 +59,7 @@ export function Finance() {
               <button className="btn primary" onClick={() => open({ kind: 'tx', type: 'income' })}>Registrar saldo</button>
               <button className="btn" onClick={() => open({ kind: 'bill' })}>Cadastrar conta</button>
             </div>
+            <div className="links"><button className="lk" onClick={() => open({ kind: 'importTx' })}>Importar planilha</button></div>
           </div>
         </section>
       ) : (
@@ -85,6 +86,9 @@ export function Finance() {
             <button className="btn soft" onClick={() => open({ kind: 'tx', type: 'expense' })}><Icon name="arrowDown" size={20} /> Gasto</button>
             <button className="btn soft" onClick={() => open({ kind: 'tx', type: 'income' })}><Icon name="arrowUp" size={20} /> Entrada</button>
             <button className="btn soft" onClick={() => open({ kind: 'bill' })}><Icon name="bill" size={20} /> Conta</button>
+          </div>
+          <div className="links" style={{ marginTop: -8 }}>
+            <button className="lk" onClick={() => open({ kind: 'importTx' })}>Importar planilha</button>
           </div>
 
           <Segmented
