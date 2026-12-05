@@ -547,3 +547,19 @@ details[open] > summary::before { transform: rotate(90deg); }
 .bill-row { flex-wrap: wrap; row-gap: 4px; padding-bottom: 10px; }
 .bill-row > .row-btn { flex: 1 1 100%; }
 .bill-row > .btn { margin-left: auto; }
+
+/* Modo de foco: letras e botões grandes, pouco texto */
+.focus2 .topbar { justify-content: space-between; }
+.focus2 .topbar .icon-btn { margin: 0 -12px 0 0; }
+.focus2 .f-title { font-size: 28px; line-height: 1.25; overflow-wrap: anywhere; }
+.focus2 .f-action { font-size: 19px; color: var(--muted); margin-top: 6px; }
+.focus2 .chips .chip { text-align: left; white-space: normal; }
+.focus2 .dur { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.focus2 .dur.big .btn { min-height: 88px; font-size: 26px; border-radius: 22px; }
+.focus2 .btn.xl { min-height: 64px; font-size: 21px; border-radius: 20px; }
+.focus2 .end-btns { display: flex; flex-direction: column; gap: 12px; }
+.focus2 .timer.big { width: 260px; height: 260px; margin: 4px auto; }
+.focus2 .timer.big .t { font-size: 72px; font-weight: 700; letter-spacing: -1px; }
+.focus2 .timer.paused .t { opacity: .5; }
+.focus2 .quick-focus { display: flex; flex-direction: column; gap: 8px; align-items: stretch; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--hair); }
+.focus2 .quick-focus > .lk { align-self: center; display: inline-flex; gap: 6px; align-items: center; }

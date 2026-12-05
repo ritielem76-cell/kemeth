@@ -21,7 +21,7 @@ ferramentas para **recomeçar** quando o dia sai do planejado.
 |---|---|
 | **Hoje** | Data, carga do dia (leve/moderado/cheio), "O que realmente importa hoje?" (máx. 3), próximo compromisso, programação, saldo, sobra do mês, contas dos próximos 7 dias, alerta de vencimento |
 | **Tarefas** | Anotação rápida, etapas pequenas, importante/urgente, visão por urgência (matriz), estrela de prioridade do dia |
-| **Começar por 5 minutos** | Reduz a tarefa a uma ação mínima + cronômetro de 5 min; ao fim, continuar, concluir a etapa ou parar |
+| **Foco** | Em cada tarefa, "Começar": menor ação (a próxima etapa já vem escolhida), 5 ou 10 min, pausa, sino suave ao fim; "+5 min", "Concluí" (mostra a próxima tarefa possível) ou "Parar por agora"; tarefa rápida no mesmo projeto e ambiente |
 | **Reorganizar meu dia** | Para cada prioridade e atividade flexível pendente: manter, amanhã ou tirar de hoje |
 | **Rotina** | Blocos fixos e flexíveis, recorrentes ou avulsos; visão de dia e semana; marcar feito, mover ou "hoje não" |
 | **Finanças** | Entradas, gastos, previstos, contas a pagar (mensais se renovam ao pagar), disponível, falta pagar, sobra no fim do mês, gastos por categoria com sinal de "acima do mês anterior" |

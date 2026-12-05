@@ -110,8 +110,8 @@ export function Home() {
                     </div>
                   </button>
                   {!t.done && (
-                    <button className="btn soft small" onClick={() => open({ kind: 'start5', task: t })} aria-label={`Começar ${t.title} por 5 minutos`}>
-                      5 min
+                    <button className="btn soft small" onClick={() => open({ kind: 'focus', task: t })} aria-label={`Começar ${t.title}`}>
+                      Começar
                     </button>
                   )}
                 </div>

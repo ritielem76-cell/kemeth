@@ -77,6 +77,11 @@ export function Tasks() {
           </div>
         </button>
         {!t.done && (
+          <button className="btn soft small" onClick={() => open({ kind: 'focus', task: t })} aria-label={`Começar ${t.title}`}>
+            Começar
+          </button>
+        )}
+        {!t.done && (
           <button
             className={'icon-btn' + (isFocus ? ' on' : '')}
             aria-pressed={isFocus}

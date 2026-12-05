@@ -89,7 +89,7 @@ export function NowSheet() {
     if (s.key === 'pick') return dismiss(() => open({ kind: 'focusPicker' }));
     if (s.key === 'doubt' && s.task) return dismiss(() => open({ kind: 'task', task: s.task }));
     if (s.key === 'rest') return dismiss(() => open({ kind: 'capture' }));
-    if (s.task) return dismiss(() => open({ kind: 'start5', task: s.task }));
+    if (s.task) return dismiss(() => open({ kind: 'focus', task: s.task }));
     dismiss();
   }
   const actLabel = !s
@@ -103,7 +103,7 @@ export function NowSheet() {
           : s.key === 'rest'
             ? 'Contar o que está na cabeça'
             : s.task
-              ? 'Começar por 5 minutos'
+              ? 'Começar'
               : 'Entendi';
 
   return (

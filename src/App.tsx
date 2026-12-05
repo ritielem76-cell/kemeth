@@ -10,7 +10,7 @@ import { Tasks } from './screens/Tasks';
 import { Routine } from './screens/Routine';
 import { Finance } from './screens/Finance';
 import { SettingsSheet } from './screens/Settings';
-import { StartFive } from './screens/StartFive';
+import { Focus } from './screens/Focus';
 import { ReorganizeSheet } from './screens/Reorganize';
 import { NowSheet } from './screens/Now';
 import { Capture } from './screens/Capture';
@@ -47,7 +47,7 @@ function OverlayView({ o }: { o: Overlay }) {
     case 'focusPicker': return <FocusPickerSheet />;
     case 'reorganize': return <ReorganizeSheet />;
     case 'settings': return <SettingsSheet />;
-    case 'start5': return <StartFive task={o.task} />;
+    case 'focus': return <Focus task={o.task} />;
     case 'now': return <NowSheet />;
     case 'importTx': return <ImportTxSheet />;
     case 'imports': return <ImportBatchesSheet />;

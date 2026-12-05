@@ -19,7 +19,7 @@ export type Overlay =
   | { kind: 'focusPicker' }
   | { kind: 'reorganize' }
   | { kind: 'settings' }
-  | { kind: 'start5'; task?: Task }
+  | { kind: 'focus'; task?: Task }
   | { kind: 'now' }
   | { kind: 'importTx' }
   | { kind: 'imports' }

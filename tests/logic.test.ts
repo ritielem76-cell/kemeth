@@ -209,3 +209,22 @@ describe('banco de dados', () => {
     await expect(importData(db, { app: 'outro' })).rejects.toThrow('não é um backup');
   });
 });
+
+import { nextFocusTask } from '../src/lib/focus';
+
+describe('modo de foco: próxima tarefa possível', () => {
+  const t = (id: number, p: Partial<import('../src/db/types').Task> = {}) => ({ id, title: 'T' + id, steps: [], important: false, urgent: false, done: false, createdAt: id, ...p });
+  const cur = t(1, { projectId: 9, area: 'Cozinha' });
+  it('prefere o mesmo projeto e ambiente, depois o mesmo projeto, depois as prioridades de hoje', () => {
+    const tasks = [cur, t(2, { focusDate: '2026-12-05' }), t(3, { projectId: 9, area: 'Sala' }), t(4, { projectId: 9, area: 'Cozinha' })];
+    expect(nextFocusTask(tasks, [], cur, '2026-12-05')?.id).toBe(4);
+    expect(nextFocusTask(tasks.filter((x) => x.id !== 4), [], cur, '2026-12-05')?.id).toBe(3);
+    expect(nextFocusTask([cur, t(5), t(2, { focusDate: '2026-12-05' })], [], cur, '2026-12-05')?.id).toBe(2);
+  });
+  it('pula tarefas com dependência ou compra pendente, a confirmar ou concluídas', () => {
+    const tasks = [cur, t(2, { projectId: 9, dependsOn: [6] }), t(6), t(3, { projectId: 9, state: 'conf' }), t(4, { projectId: 9, done: true }), t(7, { projectId: 9 })];
+    const buys = [{ name: 'x', done: false, forTaskIds: [7], createdAt: 0 }];
+    expect(nextFocusTask(tasks, buys, cur, '2026-12-05')?.id).toBe(6);
+    expect(nextFocusTask([cur], [], cur, '2026-12-05')).toBeUndefined();
+  });
+});

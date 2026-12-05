@@ -83,7 +83,7 @@ export interface Task {
   dueDate?: ISODate;
   done: boolean;
   doneAt?: number;
-  /** Minutos acumulados com "Começar por 5 minutos". */
+  /** Minutos acumulados no modo de foco. */
   minutesStarted?: number;
   /* --- Campos vindos da captura livre ("Contar"). Todos opcionais. --- */
   /** Projeto a que pertence (ex.: Casa). */

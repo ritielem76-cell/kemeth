@@ -58,7 +58,7 @@ export function nextStep(t: Task): TaskStep | undefined {
 }
 
 /**
- * Sugestões de primeira ação mínima para "Começar por 5 minutos".
+ * Sugestões de primeira ação mínima para o modo de foco.
  * São ações físicas e concretas, que reduzem o atrito de começar.
  */
 export const STARTER_ACTIONS = [

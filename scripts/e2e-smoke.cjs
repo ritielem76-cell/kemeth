@@ -143,16 +143,21 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   await page.waitForTimeout(500);
   await shot('06-inicio');
 
-  step('Começar por 5 minutos');
-  await page.getByRole('button', { name: /Começar Escrever relatório/ }).click();
-  await page.getByRole('button', { name: /Próxima etapa: Abrir o modelo/ }).click();
-  await page.getByRole('button', { name: 'Começar 5 minutos' }).click();
+  step('Foco: começar pela etapa, pausar, encerrar, marcar a etapa');
+  await page.getByRole('button', { name: 'Começar Escrever relatório do DEPCER' }).click();
+  const etapa = page.getByRole('button', { name: 'Etapa: Abrir o modelo do relatório' });
+  if ((await etapa.getAttribute('aria-pressed')) !== 'true') throw new Error('a próxima etapa deveria vir escolhida');
+  await page.waitForTimeout(300);
+  await shot('07a-foco-preparar');
+  await page.getByRole('button', { name: '5 min', exact: true }).click();
   await page.waitForSelector('[role=timer]');
+  await page.getByRole('button', { name: 'Pausar' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
   await page.waitForTimeout(1200);
-  await shot('07-cinco-minutos');
+  await shot('07-foco-contador');
   await page.getByRole('button', { name: 'Encerrar agora' }).click();
-  await page.getByRole('button', { name: 'Concluí esta etapa' }).click();
-  await page.waitForSelector('text=Próxima etapa: Listar as ações do mês');
+  await page.getByRole('button', { name: /Só a etapa/ }).click();
+  await page.getByRole('button', { name: 'Etapa: Listar as ações do mês' }).waitFor();
   await page.getByRole('button', { name: 'Fechar' }).click();
 
   step('O que faço agora? (cristal)');
@@ -317,6 +322,48 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   await shot('19-contas-a-pagar');
   await page.getByRole('button', { name: 'Marcar Conta de luz como pago' }).click();
   await page.waitForSelector('text=R$ 1.204,20');
+
+  step('Foco: o tempo acaba (sino), tarefa rápida no mesmo ambiente, Concluí → próxima');
+  const p2 = await ctx.newPage();
+  await p2.addInitScript(() => {
+    window.__notes = 0;
+    const orig = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function () { window.__notes++; return orig.call(this); };
+  });
+  await p2.clock.install();
+  await p2.goto(URL);
+  await p2.getByRole('button', { name: 'Tarefas', exact: true }).click();
+  await p2.getByRole('button', { name: 'Começar Abrir as caixas do quarto' }).click();
+  await p2.getByRole('button', { name: '10 min', exact: true }).click();
+  await p2.waitForSelector('[role=timer]');
+  await p2.clock.fastForward('10:01');
+  await p2.getByText('Tempo encerrado').waitFor();
+  await p2.waitForTimeout(300);
+  const notes = await p2.evaluate(() => window.__notes);
+  if (notes !== 12) throw new Error('sino deveria tocar 3 notas × 2 vezes (12 osciladores), tocou ' + notes);
+  await p2.screenshot({ path: path.join(OUT, '07b-foco-fim.png') });
+  for (const b of ['+5 min', 'Concluí', 'Parar por agora']) await p2.getByRole('button', { name: b }).waitFor();
+  const foco = p2.getByRole('dialog', { name: 'Foco' });
+  await foco.getByRole('button', { name: 'Nova tarefa' }).click();
+  await foco.getByLabel('Nova tarefa rápida').fill('Limpar o fogão');
+  await p2.getByText('em Casa nova · Quarto').waitFor();
+  await p2.getByRole('button', { name: 'Começar 5 min' }).click();
+  await p2.locator('.f-title', { hasText: 'Limpar o fogão' }).waitFor();
+  await p2.getByRole('button', { name: 'Encerrar agora' }).click();
+  await p2.getByRole('button', { name: 'Concluí' }).click();
+  await p2.locator('.f-title', { hasText: 'Abrir as caixas do quarto' }).waitFor(); // mesmo projeto e ambiente, sem dependências
+  await p2.screenshot({ path: path.join(OUT, '07c-foco-proxima.png') });
+  await p2.getByRole('button', { name: 'Voltar para a lista' }).click();
+  const st = await p2.evaluate(async () => {
+    const req = indexedDB.open('kemeth');
+    const db = await new Promise((r) => (req.onsuccess = () => r(req.result)));
+    const all = await new Promise((r) => { const q = db.transaction('tasks').objectStore('tasks').getAll(); q.onsuccess = () => r(q.result); });
+    db.close();
+    const by = (n) => all.find((t) => t.title === n);
+    return { abrir: [by('Abrir as caixas do quarto').state, by('Abrir as caixas do quarto').minutesStarted], fogao: [by('Limpar o fogão').done, by('Limpar o fogão').projectId != null, by('Limpar o fogão').area] };
+  });
+  if (JSON.stringify(st) !== JSON.stringify({ abrir: ['and', 10], fogao: [true, true, 'Quarto'] })) throw new Error('estado depois do foco: ' + JSON.stringify(st));
+  await p2.close();
 
   step('Botão voltar do Android fecha a folha');
   await page.getByRole('button', { name: 'O que faço agora?' }).click();

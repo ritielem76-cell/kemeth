@@ -34,7 +34,7 @@ export function QuickAddSheet() {
     { label: 'Entrada', icon: 'arrowUp', go: () => open({ kind: 'tx', type: 'income' }) },
     { label: 'Conta a pagar', icon: 'bill', go: () => open({ kind: 'bill' }) },
     { label: 'Compromisso ou rotina', icon: 'routine', go: () => open({ kind: 'block' }) },
-    { label: 'Começar por 5 minutos', icon: 'play', go: () => open({ kind: 'start5' }) },
+    { label: 'Foco em uma tarefa', icon: 'play', go: () => open({ kind: 'focus' }) },
   ] as const;
   return (
     <Sheet title="Registrar" onClose={close}>
@@ -170,8 +170,8 @@ export function TaskSheet({ task }: { task?: Task }) {
         <button className="btn primary block" type="submit">Salvar</button>
         {task && (
           <div className="btn-row">
-            <button type="button" className="btn soft" onClick={async () => { await save(undefined, true); open({ kind: 'start5', task: await db.tasks.get(task.id!) }); }}>
-              <Icon name="play" size={20} /> Começar por 5 min
+            <button type="button" className="btn soft" onClick={async () => { await save(undefined, true); open({ kind: 'focus', task: await db.tasks.get(task.id!) }); }}>
+              <Icon name="play" size={20} /> Começar
             </button>
             <button type="button" className="btn danger" onClick={remove}>Apagar</button>
           </div>
