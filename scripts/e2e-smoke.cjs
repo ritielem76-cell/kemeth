@@ -155,6 +155,17 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.waitForTimeout(1200);
   await shot('07-foco-contador');
+  step('Foco: sair da tela não apaga o tempo (faixa), nem recarregar o app');
+  await page.getByRole('button', { name: 'Fechar' }).click();
+  const bar = page.getByRole('button', { name: /Voltar ao foco: Escrever relatório/ });
+  await bar.waitFor();
+  await page.getByRole('button', { name: 'Tarefas', exact: true }).click();
+  await page.reload();
+  await bar.waitFor();
+  await page.waitForTimeout(400);
+  await shot('07d-foco-faixa');
+  await bar.click();
+  await page.waitForSelector('[role=timer]');
   await page.getByRole('button', { name: 'Encerrar agora' }).click();
   await page.getByRole('button', { name: /Só a etapa/ }).click();
   await page.getByRole('button', { name: 'Etapa: Listar as ações do mês' }).waitFor();
@@ -336,6 +347,8 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   await p2.getByRole('button', { name: 'Começar Abrir as caixas do quarto' }).click();
   await p2.getByRole('button', { name: '10 min', exact: true }).click();
   await p2.waitForSelector('[role=timer]');
+  await p2.getByRole('button', { name: 'Fechar' }).click(); // saiu da tela de foco
+  await p2.getByRole('button', { name: /Voltar ao foco/ }).waitFor();
   await p2.clock.fastForward('10:01');
   await p2.getByText('Tempo encerrado').waitFor();
   await p2.waitForTimeout(300);
@@ -364,6 +377,9 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   });
   if (JSON.stringify(st) !== JSON.stringify({ abrir: ['and', 10], fogao: [true, true, 'Quarto'] })) throw new Error('estado depois do foco: ' + JSON.stringify(st));
   await p2.close();
+  // a outra aba (relógio real) também viu o foco pelo banco: fecha a tela, se abriu
+  const focoAberto = page.getByRole('dialog', { name: 'Foco' });
+  if (await focoAberto.isVisible()) await focoAberto.getByRole('button', { name: 'Fechar' }).click();
 
   step('Botão voltar do Android fecha a folha');
   await page.getByRole('button', { name: 'O que faço agora?' }).click();

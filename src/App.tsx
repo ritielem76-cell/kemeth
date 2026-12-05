@@ -11,6 +11,7 @@ import { Routine } from './screens/Routine';
 import { Finance } from './screens/Finance';
 import { SettingsSheet } from './screens/Settings';
 import { Focus } from './screens/Focus';
+import { FocusBar, FocusWatcher } from './components/FocusBar';
 import { ReorganizeSheet } from './screens/Reorganize';
 import { NowSheet } from './screens/Now';
 import { Capture } from './screens/Capture';
@@ -106,6 +107,8 @@ export default function App() {
     [tab],
   );
 
+  const openFocus = useCallback(() => setOverlay({ kind: 'focus' }), []);
+
   function openNow() {
     const c = crystalRef.current;
     if (c && !motionReduced()) {
@@ -138,10 +141,13 @@ export default function App() {
           </div>
         </main>
 
+        <FocusWatcher session={settings?.focus} focusOpen={overlay?.kind === 'focus'} openFocus={openFocus} />
+        {settings?.focus && overlay?.kind !== 'focus' && <FocusBar session={settings.focus} onOpen={openFocus} />}
+
         <button
           ref={crystalRef}
           id="crystal"
-          className={'crystal' + (overlay ? ' gone' : '')}
+          className={'crystal' + (overlay || settings?.focus ? ' gone' : '')}
           onClick={openNow}
         >
           <i aria-hidden="true" />O que faço agora?

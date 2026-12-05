@@ -197,6 +197,26 @@ export interface Settings {
   wakeTime?: HHMM;
   sleepTime?: HHMM;
   lastBackupAt?: number;
+  /** Foco em andamento. Guardado aqui para sobreviver a fechar a tela, trocar de app ou recarregar. */
+  focus?: FocusSession;
+}
+
+export interface FocusSession {
+  taskId?: number;
+  title: string;
+  /** Menor ação escolhida (opcional). */
+  action: string;
+  /** Duração da rodada, em ms. */
+  total: number;
+  /** Horário exato do fim (Date.now()), para o tempo continuar certo mesmo com o app fechado. */
+  endsAt: number;
+  /** Quanto faltava quando foi pausado; null = correndo. */
+  pausedLeft: number | null;
+  phase: 'running' | 'end';
+  /** ms desta rodada já somados à tarefa. */
+  logged: number;
+  /** O aviso de fim já foi dado. */
+  alerted?: boolean;
 }
 
 export const EXPENSE_CATEGORIES = [

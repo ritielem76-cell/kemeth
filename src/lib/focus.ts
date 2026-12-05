@@ -38,6 +38,9 @@ export function primeAudio() {
   }
 }
 
+/** O áudio só toca se foi liberado por um toque nesta abertura do app. */
+export const audioReady = () => ctx?.state === 'running';
+
 /** Sino suave de 3 notas, tocado 2 vezes. Volume moderado, sem estridência. */
 export function chime() {
   if (!ctx) return;

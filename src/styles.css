@@ -563,3 +563,19 @@ details[open] > summary::before { transform: rotate(90deg); }
 .focus2 .timer.paused .t { opacity: .5; }
 .focus2 .quick-focus { display: flex; flex-direction: column; gap: 8px; align-items: stretch; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--hair); }
 .focus2 .quick-focus > .lk { align-self: center; display: inline-flex; gap: 6px; align-items: center; }
+
+/* Faixa do foco em andamento (quando a tela de foco está fechada) */
+.focus-bar {
+  position: fixed; z-index: 13; left: 50%; transform: translateX(-50%);
+  bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 12px);
+  width: min(calc(100vw - 32px), 528px); min-height: 56px; padding: 0 18px;
+  display: flex; align-items: center; gap: 12px; border-radius: 18px; border: 0; cursor: pointer;
+  background: var(--accent); color: var(--accent-text); font: inherit; font-size: 17px; font-weight: 700;
+  box-shadow: 0 6px 20px rgb(17 22 20 / 18%);
+}
+.focus-bar i { width: 9px; height: 9px; border-radius: 99px; background: var(--gold); flex-shrink: 0; animation: breathe 2s ease-in-out infinite; }
+.focus-bar i.paused { animation: none; opacity: .5; }
+.focus-bar .ttl { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.focus-bar .num { font-variant-numeric: tabular-nums; font-size: 20px; }
+@keyframes breathe { 50% { opacity: .35; } }
+[data-motion='reduced'] .focus-bar i { animation: none; }

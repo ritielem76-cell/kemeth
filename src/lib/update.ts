@@ -1,3 +1,4 @@
+import { focusState } from './focusSession';
 /**
  * Atualização automática do app.
  * Quando uma versão nova é publicada, o service worker a baixa em segundo plano e assume.
@@ -7,7 +8,7 @@
  */
 const isBusy = () => {
   const a = document.activeElement;
-  return !!document.querySelector('.overlay, .full, .focus-screen') || (a instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  return focusState.active || !!document.querySelector('.overlay, .full, .focus-screen') || (a instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
 };
 
 export function setupAutoUpdate() {
@@ -17,7 +18,7 @@ export function setupAutoUpdate() {
   let waiting = 0;
 
   const reloadWhenFree = () => {
-    if (document.visibilityState === 'hidden' || !isBusy()) return location.reload();
+    if ((document.visibilityState === 'hidden' && !focusState.active) || !isBusy()) return location.reload();
     if (!waiting) waiting = window.setInterval(() => !isBusy() && location.reload(), 3000);
   };
   sw.addEventListener('controllerchange', () => hadController && reloadWhenFree());
@@ -26,7 +27,7 @@ export function setupAutoUpdate() {
   const check = () => sw.getRegistration().then((r) => r?.update()).catch(() => {});
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') check();
-    else if (waiting) location.reload();
+    else if (waiting && !focusState.active) location.reload();
   });
   window.setInterval(check, 60 * 60 * 1000);
 }
