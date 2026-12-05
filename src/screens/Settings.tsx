@@ -5,7 +5,7 @@ import type { Settings } from '../db/types';
 import { useApp, useNow } from '../context';
 import { Icon } from '../components/Icon';
 import { Field, Segmented, Sheet, Switch, useToast } from '../components/ui';
-import { askNotify, buzz, chime, notifyEnd, primeAudio } from '../lib/focus';
+import { askNotify, notifyEnd, testAlarm } from '../lib/focus';
 import { describeBackup, downloadJSON, exportData, importData, validateBackup } from '../lib/backup';
 
 export async function saveSettings(patch: Partial<Omit<Settings, 'id'>>) {
@@ -78,10 +78,10 @@ export function SettingsSheet() {
         <section>
           <h3 style={{ margin: '0 0 6px' }}>Aviso do foco</h3>
           <p className="muted small" style={{ marginTop: 0 }}>
-            O sino usa o volume de mídia (o mesmo da música). Com a música tocando, teste se dá para ouvir e se ela continua.
+            O alarme usa o volume de mídia (o mesmo da música). Ele toca até você tocar na tela.
           </p>
           <div className="btn-row">
-            <button className="btn soft" onClick={() => { primeAudio(); chime(); buzz(); }}>Testar o sino</button>
+            <button className="btn soft" onClick={() => void testAlarm()}>Testar o alarme</button>
             <button className="btn soft" onClick={() => { void askNotify().then(() => notifyEnd('Teste')); }}>Testar notificação</button>
           </div>
           <p className="muted small">Versão {__BUILD__}</p>

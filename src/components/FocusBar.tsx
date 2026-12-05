@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FocusSession } from '../db/types';
-import { buzz, chime, ensureAudio, notifyEnd, primeAudio } from '../lib/focus';
+import { notifyEnd, primeAudio, startAlarm, stopAlarm } from '../lib/focus';
 import { focusLeft, focusState, settleFocus } from '../lib/focusSession';
 
 /**
@@ -21,9 +21,8 @@ export function FocusWatcher({ session, focusOpen, openFocus }: { session?: Focu
       if (done.current === session!.endsAt || Date.now() < session!.endsAt) return;
       done.current = session!.endsAt;
       if (!(await settleFocus(session))) return;
-      buzz();
-      if (document.visibilityState === 'visible' && (await ensureAudio())) chime();
-      else void notifyEnd(session!.title);
+      const sounded = document.visibilityState === 'visible' && (await startAlarm());
+      if (!sounded) void notifyEnd(session!.title);
       if (!focusOpen) openFocus();
     };
     void check();
@@ -35,12 +34,19 @@ export function FocusWatcher({ session, focusOpen, openFocus }: { session?: Focu
     };
   }, [running, session, focusOpen, openFocus]);
 
-  // depois de reabrir o app, o primeiro toque libera o sino de novo
+  // qualquer toque na tela para o alarme; e, depois de reabrir o app, libera o som de novo
   useEffect(() => {
     if (!session) return;
-    document.addEventListener('pointerdown', primeAudio);
-    return () => document.removeEventListener('pointerdown', primeAudio);
+    const onTap = () => {
+      stopAlarm();
+      primeAudio();
+    };
+    document.addEventListener('pointerdown', onTap, true);
+    return () => document.removeEventListener('pointerdown', onTap, true);
   }, [!!session]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!session || session.phase !== 'end') stopAlarm();
+  }, [session]);
 
   return null;
 }

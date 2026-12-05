@@ -65,7 +65,7 @@ export function Focus({ task: initial }: { task?: Task }) {
   }, [view]);
 
   async function start(minutes: number, id = taskId, act = action) {
-    primeAudio(); // o toque libera o sino para o fim
+    primeAudio(); // o toque libera o alarme para o fim
     void askNotify();
     const t = id != null ? await db.tasks.get(id) : undefined;
     if (t && !t.done && t.state !== 'and') await db.tasks.update(id!, { state: 'and' });

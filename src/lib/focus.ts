@@ -24,13 +24,68 @@ export function nextFocusTask(tasks: Task[], purchases: Purchase[], current: Tas
   return [...open].sort((a, b) => rank(a) - rank(b) || order.get(a.id)! - order.get(b.id)!)[0];
 }
 
-/* ---------- Sino ---------- */
+/* ---------- Alarme ---------- */
 
+/**
+ * Alarme de timer: grupos de 4 bipes (bip-bip-bip-bip … pausa), gerados aqui mesmo como um
+ * arquivo de áudio (WAV), sem baixar nada. Toca em repetição até um toque na tela ou 60 s.
+ * Usa um elemento <audio> (funciona em mais celulares que o sintetizador do navegador);
+ * se ele falhar, toca pelo sintetizador.
+ */
+
+const RATE = 22050;
+const BEEP_HZ = 1568; // sol agudo: atravessa música e ruído sem ser um apito fino
+const PATTERN = [0, 0.16, 0.32, 0.48]; // início de cada bipe no grupo (s)
+const BEEP = 0.1; // duração de cada bipe (s)
+const CYCLE = 1.4; // um grupo + pausa (s)
+
+/** Amostras de um ciclo do alarme (−1 … 1). Exportado para teste. */
+export function alarmSamples(): Float32Array {
+  const out = new Float32Array(Math.round(CYCLE * RATE));
+  for (const start of PATTERN) {
+    const i0 = Math.round(start * RATE), n = Math.round(BEEP * RATE);
+    for (let i = 0; i < n; i++) {
+      const t = i / RATE;
+      const env = Math.min(1, i / 60, (n - i) / 60); // bordas suaves: sem estalos
+      // seno + 3º harmônico fraco: timbre de relógio digital, mais presente que um seno puro
+      out[i0 + i] = env * 0.8 * (Math.sin(2 * Math.PI * BEEP_HZ * t) + 0.25 * Math.sin(2 * Math.PI * BEEP_HZ * 3 * t));
+    }
+  }
+  return out;
+}
+
+function wavUrl(): string {
+  const x = alarmSamples();
+  const buf = new ArrayBuffer(44 + x.length * 2);
+  const v = new DataView(buf);
+  const str = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); v.setUint32(4, 36 + x.length * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, RATE, true);
+  v.setUint32(28, RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data');
+  v.setUint32(40, x.length * 2, true);
+  x.forEach((s, i) => v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s)) * 0x7fff, true));
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+
+let audio: HTMLAudioElement | null = null;
 let ctx: AudioContext | null = null;
+let stopTimer = 0;
+let synthTimer = 0;
+let ringing = false;
 
-/** Prepara o áudio. Precisa ser chamado num toque (regra dos navegadores). */
+/** Prepara o som. Precisa ser chamado num toque (regra dos navegadores). */
 export function primeAudio() {
   try {
+    if (!audio) {
+      audio = new Audio(wavUrl());
+      audio.loop = true;
+      audio.preload = 'auto';
+    }
+    if (!ringing) {
+      // tocar e parar em silêncio, dentro do toque, libera o som para depois
+      audio.muted = true;
+      void audio.play().then(() => { if (!ringing) { audio!.pause(); audio!.currentTime = 0; } }).catch(() => {});
+    }
     ctx ??= new AudioContext();
     void ctx.resume();
   } catch {
@@ -38,56 +93,93 @@ export function primeAudio() {
   }
 }
 
-/** O áudio só toca se foi liberado por um toque nesta abertura do app. */
-export const audioReady = () => ctx?.state === 'running';
+function synthCycle() {
+  if (!ctx) return;
+  const t0 = ctx.currentTime + 0.03;
+  for (const start of PATTERN) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'square';
+    o.frequency.value = BEEP_HZ;
+    g.gain.setValueAtTime(0.0001, t0 + start);
+    g.gain.exponentialRampToValueAtTime(0.18, t0 + start + 0.005);
+    g.gain.setValueAtTime(0.18, t0 + start + BEEP - 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + BEEP);
+    o.connect(g).connect(ctx.destination);
+    o.start(t0 + start);
+    o.stop(t0 + start + BEEP + 0.02);
+  }
+}
 
 /**
- * Tenta deixar o áudio pronto sem um toque novo (funciona se houve algum toque desde que o app abriu;
- * o Android pode ter suspendido o áudio enquanto o app estava em segundo plano).
+ * Toca o alarme em repetição, com vibração, até `stopAlarm()` (um toque na tela) ou `maxMs`.
+ * Devolve false se o celular não deixou tocar nenhum som.
  */
-export async function ensureAudio(): Promise<boolean> {
+export async function startAlarm(maxMs = 60_000): Promise<boolean> {
+  stopAlarm();
+  ringing = true;
+  vibrateLoop();
+  stopTimer = window.setTimeout(stopAlarm, maxMs);
   try {
-    ctx ??= new AudioContext();
-    if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 400))]);
-    return ctx.state === 'running';
+    if (!audio) primeAudio();
+    audio!.muted = false;
+    audio!.currentTime = 0;
+    await audio!.play();
+    return true;
   } catch {
-    return false;
+    // plano B: sintetizador
+    try {
+      ctx ??= new AudioContext();
+      await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 400))]);
+      if (ctx.state !== 'running') return false;
+      synthCycle();
+      synthTimer = window.setInterval(synthCycle, CYCLE * 1000);
+      return true;
+    } catch {
+      return false;
+    }
   }
 }
 
-/** Sino suave de 3 notas, tocado 2 vezes. Volume moderado, sem estridência. */
-export function chime() {
-  if (!ctx) return;
-  void ctx.resume();
-  const notes = [659.25, 783.99, 1046.5]; // mi, sol, dó
-  const t0 = ctx.currentTime + 0.05;
-  for (const rep of [0, 1.9]) {
-    notes.forEach((f, i) => {
-      const at = t0 + rep + i * 0.22;
-      for (const [mult, vol] of [[1, 0.32], [2.76, 0.05]] as const) {
-        // fundamental + um parcial agudo fraco: timbre de sino
-        const o = ctx!.createOscillator();
-        const g = ctx!.createGain();
-        o.type = 'sine';
-        o.frequency.value = f * mult;
-        g.gain.setValueAtTime(0.0001, at);
-        g.gain.exponentialRampToValueAtTime(vol, at + 0.015);
-        g.gain.exponentialRampToValueAtTime(0.0001, at + 1.4);
-        o.connect(g).connect(ctx!.destination);
-        o.start(at);
-        o.stop(at + 1.5);
-      }
-    });
+let vibTimer = 0;
+function vibrateLoop() {
+  const once = () => {
+    try {
+      if (canVibrate()) navigator.vibrate([100, 60, 100, 60, 100, 60, 100]);
+    } catch {
+      /* sem vibração */
+    }
+  };
+  once();
+  vibTimer = window.setInterval(once, CYCLE * 1000);
+}
+
+const canVibrate = () => !!navigator.vibrate && (navigator.userActivation?.hasBeenActive ?? true);
+
+export function stopAlarm() {
+  const was = ringing;
+  ringing = false;
+  clearTimeout(stopTimer);
+  clearInterval(synthTimer);
+  clearInterval(vibTimer);
+  try {
+    if (was && canVibrate()) navigator.vibrate(0);
+  } catch {
+    /* ok */
+  }
+  if (audio) {
+    audio.pause();
+    audio.currentTime = 0;
   }
 }
 
-/** Duas vibrações curtas, acompanhando os dois toques. */
-export function buzz() {
-  try {
-    navigator.vibrate?.([90, 70, 90, 1600, 90, 70, 90]);
-  } catch {
-    /* sem vibração */
-  }
+export const isRinging = () => ringing;
+// para o teste automático conferir se o alarme parou
+(globalThis as { __kemethRinging?: () => boolean }).__kemethRinging = isRinging;
+
+/** Um ciclo só (para o botão de teste em Ajustes). */
+export async function testAlarm() {
+  primeAudio();
+  await startAlarm(CYCLE * 2 * 1000);
 }
 
 /* ---------- Notificação (quando a tela foi apagada) ---------- */

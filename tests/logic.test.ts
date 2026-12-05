@@ -228,3 +228,22 @@ describe('modo de foco: próxima tarefa possível', () => {
     expect(nextFocusTask([cur], [], cur, '2026-12-05')).toBeUndefined();
   });
 });
+
+import { alarmSamples } from '../src/lib/focus';
+
+describe('alarme do foco', () => {
+  it('um ciclo tem 4 bipes e silêncio entre eles, sem passar do volume máximo', () => {
+    const x = alarmSamples();
+    expect(x.length).toBe(Math.round(1.4 * 22050));
+    let beeps = 0, on = false;
+    for (let i = 0; i + 220 <= x.length; i += 220) {
+      let e = 0;
+      for (let j = i; j < i + 220; j++) e += x[j] * x[j];
+      const loud = Math.sqrt(e / 220) > 0.1; // energia em janelas de 10 ms
+      if (loud && !on) beeps++;
+      on = loud;
+    }
+    expect(beeps).toBe(4);
+    expect(Math.max(...x.map(Math.abs))).toBeLessThanOrEqual(1);
+  });
+});
