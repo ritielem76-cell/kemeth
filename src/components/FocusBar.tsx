@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FocusSession } from '../db/types';
-import { notifyEnd, primeAudio, startAlarm, startNotifyLoop, stopAlarm, stopNotifyLoop } from '../lib/focus';
+import { getLastTick, markTick, notifyEnd, primeAudio, saveAlertLog, startAlarm, startNotifyLoop, stopAlarm, stopNotifyLoop } from '../lib/focus';
 import { focusLeft, focusState, settleFocus } from '../lib/focusSession';
 
 /**
@@ -18,15 +18,28 @@ export function FocusWatcher({ session, focusOpen, openFocus }: { session?: Focu
   useEffect(() => {
     if (!running) return;
     const check = async () => {
-      if (done.current === session!.endsAt || Date.now() < session!.endsAt) return;
+      if (Date.now() < session!.endsAt) {
+        markTick(); // o Kemeth ainda está rodando (para o diagnóstico)
+        return;
+      }
+      if (done.current === session!.endsAt) return;
       done.current = session!.endsAt;
+      const lastTick = getLastTick();
       if (!(await settleFocus(session))) return;
-      const late = Date.now() - session!.endsAt > 90_000; // o Android congelou o app e o aviso passou da hora
+      const firedAt = Date.now();
+      const late = firedAt - session!.endsAt > 90_000; // o Android congelou o app e o aviso passou da hora
       const visible = document.visibilityState === 'visible';
       // Fora do app: a notificação do sistema é o aviso (o som da página não toca em segundo plano).
       // De volta ao app muito depois: sem alarme atrasado; a tela mostra a que horas terminou.
-      if (!visible) startNotifyLoop(session!.title);
-      else if (!late && !(await startAlarm())) void notifyEnd(session!.title);
+      const log = { endsAt: session!.endsAt, firedAt, visible, lastTick, notify: '—', sound: undefined as string | undefined };
+      if (!visible) log.notify = await startNotifyLoop(session!.title);
+      else if (late) log.sound = 'não tocou (passou da hora)';
+      else if (await startAlarm()) log.sound = 'tocou';
+      else {
+        log.sound = 'o celular bloqueou o som';
+        log.notify = await notifyEnd(session!.title);
+      }
+      saveAlertLog(log);
       if (!focusOpen) openFocus();
     };
     void check();

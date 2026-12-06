@@ -192,10 +192,20 @@ export async function askNotify() {
   }
 }
 
-/** Mostra uma notificação do sistema (som e vibração do próprio Android). Não para a música. */
-export async function notifyEnd(title: string, extra = '') {
+/** Estado da permissão de notificação, em palavras. */
+export function notifyPermission(): 'permitida' | 'bloqueada' | 'não perguntada' | 'sem suporte' {
+  if (!('Notification' in window)) return 'sem suporte';
+  return Notification.permission === 'granted' ? 'permitida' : Notification.permission === 'denied' ? 'bloqueada' : 'não perguntada';
+}
+
+/**
+ * Mostra uma notificação do sistema (som e vibração do próprio Android). Não para a música.
+ * Devolve o que aconteceu (para o diagnóstico em Ajustes).
+ */
+export async function notifyEnd(title: string, extra = ''): Promise<string> {
   try {
-    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const perm = notifyPermission();
+    if (perm !== 'permitida') return `não enviada (permissão ${perm})`;
     const reg = await navigator.serviceWorker?.getRegistration();
     const opts = {
       body: `${title} · tempo encerrado${extra ? ` · ${extra}` : ''}`,
@@ -210,8 +220,41 @@ export async function notifyEnd(title: string, extra = '') {
     };
     if (reg) await reg.showNotification('Kemeth · tempo encerrado', opts as NotificationOptions);
     else new Notification('Kemeth · tempo encerrado', opts);
+    return 'enviada';
+  } catch (e) {
+    return `erro: ${(e as Error)?.message ?? e}`;
+  }
+}
+
+/* ---------- Diagnóstico do aviso (fica só neste celular) ---------- */
+
+export interface AlertLog {
+  endsAt: number;
+  /** Quando o Kemeth conseguiu rodar e perceber o fim. */
+  firedAt: number;
+  visible: boolean;
+  /** Última vez que o Kemeth rodou antes do fim (mostra se o Android o congelou). */
+  lastTick: number;
+  notify: string;
+  sound?: string;
+}
+const LOG_KEY = 'kemeth-aviso-log';
+let lastTick = Date.now();
+export const markTick = () => (lastTick = Date.now());
+export const getLastTick = () => lastTick;
+export function saveAlertLog(l: AlertLog) {
+  try {
+    localStorage.setItem(LOG_KEY, JSON.stringify(l));
   } catch {
-    /* sem notificações */
+    /* sem armazenamento */
+  }
+}
+export function readAlertLog(): AlertLog | undefined {
+  try {
+    const v = localStorage.getItem(LOG_KEY);
+    return v ? (JSON.parse(v) as AlertLog) : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -222,17 +265,20 @@ export async function notifyEnd(title: string, extra = '') {
  */
 let loopTimer = 0;
 let loopUntil = 0;
-export function startNotifyLoop(title: string, everyMs = 6000, maxMs = 60_000) {
+export function startNotifyLoop(title: string, everyMs = 6000, maxMs = 60_000): Promise<string> {
   stopNotifyLoop();
   loopUntil = Date.now() + maxMs;
   let n = 0;
   const ring = () => {
-    if (Date.now() > loopUntil) return stopNotifyLoop(false);
+    if (Date.now() > loopUntil) {
+      stopNotifyLoop(false);
+      return Promise.resolve('');
+    }
     n++;
-    void notifyEnd(title, n > 1 ? `${n}º aviso · toque para parar` : 'toque para parar');
     loopTimer = window.setTimeout(ring, everyMs);
+    return notifyEnd(title, n > 1 ? `${n}º aviso · toque para parar` : 'toque para parar');
   };
-  ring();
+  return ring(); // o resultado do 1º aviso
 }
 /** Para as repetições. `clear` também tira a notificação da tela (ao voltar ao app). */
 export function stopNotifyLoop(clear = false) {

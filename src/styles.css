@@ -579,3 +579,14 @@ details[open] > summary::before { transform: rotate(90deg); }
 .focus-bar .num { font-variant-numeric: tabular-nums; font-size: 20px; }
 @keyframes breathe { 50% { opacity: .35; } }
 [data-motion='reduced'] .focus-bar i { animation: none; }
+.diag { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--hair); font-size: 15px; }
+.diag ul { margin: 6px 0 0; padding-left: 18px; }
+.diag li { margin: 2px 0; }
+.focus2 .dur .wide { grid-column: 1 / -1; }
+.focus2 .other-time { display: flex; flex-direction: column; gap: 10px; }
+.focus2 .other-time .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.focus2 .other-time .grid .btn { min-height: 64px; font-size: 21px; border-radius: 18px; }
+.focus2 .other-time .row { display: flex; gap: 10px; align-items: stretch; }
+.focus2 .other-time .row .input { width: 96px; font-size: 22px; text-align: center; }
+.focus2 .other-time .row .btn { flex: 1; min-height: 56px; font-size: 19px; }
+.focus2 .dur.big .btn.wide { min-height: 64px; font-size: 21px; }

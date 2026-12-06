@@ -5,7 +5,7 @@ import type { FocusSession, Task } from '../db/types';
 import { useApp, useNow } from '../context';
 import { Icon } from '../components/Icon';
 import { nextStep, sortTasks, STARTER_ACTIONS } from '../lib/tasks';
-import { askNotify, nextFocusTask, primeAudio } from '../lib/focus';
+import { askNotify, nextFocusTask, notifyPermission, primeAudio } from '../lib/focus';
 import { focusLeft, logFocusTime, saveFocus } from '../lib/focusSession';
 
 /**
@@ -19,6 +19,8 @@ import { focusLeft, logFocusTime, saveFocus } from '../lib/focusSession';
 
 type View = 'pick' | 'setup' | 'timer' | 'next';
 const MIN = 60_000;
+const SHORTCUTS = [15, 20, 30, 45, 60];
+const MAX_MIN = 240;
 
 export function Focus({ task: initial }: { task?: Task }) {
   const { close } = useApp();
@@ -36,6 +38,8 @@ export function Focus({ task: initial }: { task?: Task }) {
   const [custom, setCustom] = useState('');
   const [quick, setQuick] = useState<string | null>(null);
   const [next, setNext] = useState<Task | undefined>();
+  const [other, setOther] = useState(false);
+  const [mins, setMins] = useState('');
   const [, tick] = useState(0);
 
   // ao abrir: um foco em andamento é retomado; pedir outra tarefa encerra o anterior (o tempo fica registrado)
@@ -71,6 +75,7 @@ export function Focus({ task: initial }: { task?: Task }) {
     if (t && !t.done && t.state !== 'and') await db.tasks.update(id!, { state: 'and' });
     await saveFocus({ taskId: id, title: t?.title ?? 'Foco', action: act, total: minutes * MIN, endsAt: Date.now() + minutes * MIN, pausedLeft: null, phase: 'running', logged: 0 });
     setQuick(null);
+    setOther(false);
     setView('timer');
   }
 
@@ -129,6 +134,9 @@ export function Focus({ task: initial }: { task?: Task }) {
 
   // fechar no meio do contador não para o tempo (a faixa de foco mostra); fechar no fim = parar por agora
   const onClose = () => (s?.phase === 'end' ? stopForNow() : close());
+
+  const validMins = /^\d+$/.test(mins) && Number(mins) >= 1 && Number(mins) <= MAX_MIN;
+  const blocked = notifyPermission() === 'bloqueada';
 
   const where = (t?: Task) => [projects.find((p) => p.id === t?.projectId)?.name, t?.area].filter(Boolean).join(' · ');
 
@@ -205,10 +213,41 @@ export function Focus({ task: initial }: { task?: Task }) {
                 onChange={(e) => { setCustom(e.target.value); setAction(e.target.value); }}
               />
             </div>
-            <div className="dur big">
-              <button className="btn primary" onClick={() => start(5)}>5 min</button>
-              <button className="btn primary" onClick={() => start(10)}>10 min</button>
-            </div>
+            {other ? (
+              <div className="other-time" role="group" aria-label="Outro tempo">
+                <div className="eyebrow">Outro tempo</div>
+                <div className="grid">
+                  {SHORTCUTS.map((m) => (
+                    <button key={m} className="btn primary" onClick={() => start(m)}>{m} min</button>
+                  ))}
+                  <button className="btn" onClick={() => setOther(false)}>Voltar</button>
+                </div>
+                <div className="row">
+                  <input
+                    className="input"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={MAX_MIN}
+                    placeholder="min"
+                    aria-label="Minutos"
+                    value={mins}
+                    onChange={(e) => setMins(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                  />
+                  <button className="btn primary" disabled={!validMins} onClick={() => start(Number(mins))}>
+                    {validMins ? `Começar ${Number(mins)} min` : 'Começar'}
+                  </button>
+                </div>
+                {mins !== '' && !validMins && <div className="muted small">De 1 a {MAX_MIN} minutos.</div>}
+              </div>
+            ) : (
+              <div className="dur big">
+                <button className="btn primary" onClick={() => start(5)}>5 min</button>
+                <button className="btn primary" onClick={() => start(10)}>10 min</button>
+                <button className="btn soft wide" onClick={() => setOther(true)}>Outro tempo</button>
+              </div>
+            )}
+            {blocked && <p className="notice-block small">Notificações bloqueadas: fora do app não haverá aviso. Veja Ajustes → Aviso do foco.</p>}
             {quickBox}
           </>
         )}

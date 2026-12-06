@@ -5,6 +5,7 @@ import type { Settings } from '../db/types';
 import { useApp, useNow } from '../context';
 import { Icon } from '../components/Icon';
 import { Field, Segmented, Sheet, Switch, useToast } from '../components/ui';
+import { AlertDiagnosis } from '../components/AlertDiagnosis';
 import { askNotify, notifyEnd, primeAudio, testAlarm } from '../lib/focus';
 import { describeBackup, downloadJSON, exportData, importData, validateBackup } from '../lib/backup';
 
@@ -82,7 +83,7 @@ export function SettingsSheet() {
           </p>
           <div className="btn-row">
             <button className="btn soft" onClick={() => void testAlarm()}>Testar o alarme</button>
-            <button className="btn soft" onClick={() => { void askNotify().then(() => notifyEnd('Teste')); }}>Testar notificação</button>
+            <button className="btn soft" onClick={() => { void askNotify().then(() => notifyEnd('Teste')).then((r) => toast({ text: `Notificação: ${r}.` })); }}>Testar notificação</button>
           </div>
           <button
             className="btn block"
@@ -97,6 +98,7 @@ export function SettingsSheet() {
           >
             Testar o aviso em 1 minuto
           </button>
+          <AlertDiagnosis />
           <p className="muted small">Versão {__BUILD__}</p>
         </section>
 
