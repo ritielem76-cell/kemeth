@@ -5,3 +5,4 @@ dev-dist
 e2e-shots
 telas
 kemeth-codigo.*
+*.tsbuildinfo
