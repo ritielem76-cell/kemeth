@@ -1,19 +1,25 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
-import { useApp } from '../context';
+import { useApp, useNow } from '../context';
 import { Icon } from '../components/Icon';
 import { Check, Sheet, Switch, useToast } from '../components/ui';
 import { formatMonth, formatShortDate } from '../lib/dates';
 import { formatBRL } from '../lib/money';
 import {
   applyImport,
+  canCreate,
+  countActions,
   deleteImports,
   IMPORT_PROMPT,
-  markDuplicates,
+  notFound,
   parseImport,
+  prepareImport,
   previewImport,
+  rowsToChange,
   rowsToImport,
+  undoImport,
+  type ImportAction,
   type ImportRow,
 } from '../lib/importTx';
 
@@ -24,6 +30,7 @@ import {
 export function ImportTxSheet() {
   const { close } = useApp();
   const toast = useToast();
+  const { date: today } = useNow();
   const existing = useLiveQuery(() => db.transactions.toArray(), []);
   const [paste, setPaste] = useState('');
   const [rows, setRows] = useState<ImportRow[] | null>(null);
@@ -51,21 +58,20 @@ export function ImportTxSheet() {
     const p = parseImport(paste);
     if (!p.found) return setError('Não encontrei a linha “KEMETH-FINANCAS”. Cole a resposta inteira do Claude, com o bloco até “FIM”.');
     if (!p.rows.length) return setError('O bloco está vazio: não há linhas entre “KEMETH-FINANCAS” e “FIM”.');
-    setRows(markDuplicates(p.rows, existing ?? []));
+    setRows(prepareImport(p.rows, existing ?? []));
   }
 
   const set = (k: number, patch: Partial<ImportRow>) => setRows((rs) => rs && rs.map((r) => (r.key === k ? { ...r, ...patch } : r)));
   // ao ganhar um dia, a linha pode virar duplicada: recalcula
   const setDate = (k: number, date: string) =>
-    setRows((rs) => rs && markDuplicates(rs.map((r) => (r.key === k ? { ...r, date: date || undefined } : r)), existing ?? []));
+    setRows((rs) => rs && prepareImport(rs.map((r) => (r.key === k ? { ...r, date: date || undefined } : r)), existing ?? []));
 
   async function doImport() {
     if (!rows) return;
-    const chosen = rowsToImport(rows, skipDup);
-    const id = await applyImport(db, chosen);
+    const res = await applyImport(db, rows, skipDup, today);
     close();
-    if (id == null) return;
-    toast({ text: `${chosen.length} ${chosen.length === 1 ? 'lançamento importado' : 'lançamentos importados'}.`, undo: () => void deleteImports(db, [id]) });
+    const text = summary(res.counts);
+    if (text) toast({ text: text + '.', undo: () => void undoImport(db, res) });
   }
 
   if (!rows) {
@@ -90,8 +96,13 @@ export function ImportTxSheet() {
 
   const chosen = rowsToImport(rows, skipDup);
   const pv = previewImport(chosen);
+  const counts = countActions(rows, skipDup);
+  const changes = rowsToChange(rows);
+  const missing = notFound(rows);
+  const total = counts.novo + counts.pagar + counts.editar + counts.apagar;
+  const target = (id?: number) => existing?.find((t) => t.id === id);
   const dups = rows.filter((r) => r.duplicate && !r.off);
-  const undated = rows.filter((r) => !r.problem && r.wasUndated);
+  const undated = rows.filter((r) => r.action === 'novo' && !r.problem && r.wasUndated);
   const broken = rows.filter((r) => r.problem);
 
   return (
@@ -99,7 +110,66 @@ export function ImportTxSheet() {
       <div className="form">
         <p className="muted" style={{ margin: 0 }}>Prévia. Nada foi gravado ainda.</p>
 
-        <section aria-label="Prévia por mês">
+        <section aria-label="Resumo das ações" className="figures action-counts">
+          <div><div className="label">Novos</div><div className="value">{counts.novo}</div></div>
+          <div><div className="label">Pagos</div><div className="value">{counts.pagar}</div></div>
+          <div><div className="label">Editados</div><div className="value">{counts.editar}</div></div>
+          <div><div className="label">Apagados</div><div className="value">{counts.apagar}</div></div>
+        </section>
+
+        {missing.length > 0 && (
+          <section className="notice-block" aria-label="Não encontrados">
+            <div className="eyebrow">Não encontrados</div>
+            <p className="small" style={{ margin: '4px 0 8px' }}>
+              {missing.length === 1 ? 'Esta linha não achou' : 'Estas linhas não acharam'} um lançamento com a mesma data e descrição. Escolha o que fazer.
+            </p>
+            <div className="list">
+              {missing.map((r) => (
+                <div key={r.key} className="row bill-row">
+                  <div className="grow">
+                    <div className="title">{ACTION_LABEL[r.action]}: {r.description}</div>
+                    <div className="meta">{formatShortDate(r.date!)}{r.amountCents ? ` · ${formatBRL(r.amountCents)}` : ''}</div>
+                  </div>
+                  {canCreate(r) ? (
+                    <div className="seg-mini" role="group" aria-label={`O que fazer com ${r.description}`}>
+                      <button className="btn small" aria-pressed={!r.createIfMissing} onClick={() => set(r.key, { createIfMissing: false })}>Ignorar</button>
+                      <button className="btn small" aria-pressed={!!r.createIfMissing} onClick={() => set(r.key, { createIfMissing: true })}>Criar como novo</button>
+                    </div>
+                  ) : (
+                    <span className="muted small">{r.action === 'apagar' ? 'nada a apagar' : 'sem valor: fica de fora'}</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {changes.length > 0 && (
+          <section aria-label="Mudanças em lançamentos existentes">
+            <div className="eyebrow">Mudanças no que já está no Kemeth</div>
+            <div className="list">
+              {changes.map((r) => {
+                const t = target(r.target);
+                return (
+                  <div key={r.key} className={'row' + (r.off ? ' skip' : '')}>
+                    <Check on={!r.off} label={`${ACTION_LABEL[r.action]} ${r.description}`} onToggle={() => set(r.key, { off: !r.off })} />
+                    <div className="grow">
+                      <div className="title">{ACTION_LABEL[r.action]}: {t?.description ?? r.description}</div>
+                      <div className="meta">
+                        {formatShortDate(r.date!)}
+                        {t && ` · ${formatBRL(t.amountCents)}`}
+                        {changeText(r, t)}
+                        {(r.matches ?? 0) > 1 && ` · há ${r.matches} iguais, só 1 muda`}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {pv.count > 0 && <section aria-label="Prévia por mês">
           <div className="list">
             {pv.months.map((m) => (
               <div key={m.month} className="row" style={{ minHeight: 44 }}>
@@ -112,7 +182,7 @@ export function ImportTxSheet() {
             <div><div className="label">Total de entradas</div><div className="value pos">{formatBRL(pv.incomeCents)}</div></div>
             <div><div className="label">Total de gastos</div><div className="value">{formatBRL(pv.expenseCents)}</div></div>
           </div>
-        </section>
+        </section>}
 
         {dups.length > 0 && (
           <section className="notice-block">
@@ -155,14 +225,14 @@ export function ImportTxSheet() {
 
         {broken.length > 0 && (
           <div className="muted small">
-            Fora da importação: {broken.map((r) => `“${r.description}” (${r.problem})`).join('; ')}.
+            Fora da importação: {broken.map((r) => `${r.action === 'novo' ? '' : ACTION_LABEL[r.action].toLowerCase() + ' '}“${r.description}” (${r.problem})`).join('; ')}.
           </div>
         )}
 
         <details>
-          <summary>Ver todas as linhas ({rows.length - broken.length})</summary>
+          <summary>Ver os lançamentos novos ({rows.filter((r) => r.action === 'novo' && !r.problem).length})</summary>
           <div className="list">
-            {rows.filter((r) => !r.problem).map((r) => {
+            {rows.filter((r) => r.action === 'novo' && !r.problem).map((r) => {
               const inn = chosen.includes(r);
               return (
                 <div key={r.key} className={'row' + (inn ? '' : ' skip')}>
@@ -182,13 +252,41 @@ export function ImportTxSheet() {
           </div>
         </details>
 
-        <button className="btn primary block" onClick={doImport} disabled={!pv.count}>
-          Importar {pv.count} {pv.count === 1 ? 'lançamento' : 'lançamentos'}
+        <button className="btn primary block" onClick={doImport} disabled={!total}>
+          {total === pv.count ? `Importar ${pv.count} ${pv.count === 1 ? 'lançamento' : 'lançamentos'}` : `Aplicar ${total} ${total === 1 ? 'mudança' : 'mudanças'}`}
         </button>
         <div className="links"><button className="lk" onClick={() => setRows(null)}>Voltar e colar de novo</button></div>
       </div>
     </Sheet>
   );
+}
+
+const ACTION_LABEL: Record<ImportAction, string> = { novo: 'Novo', pagar: 'Pagar', editar: 'Editar', apagar: 'Apagar' };
+
+const STATUS = (type: string, st?: string) => (st === 'planned' ? (type === 'income' ? 'a receber' : 'a pagar') : type === 'income' ? 'recebido' : 'pago');
+
+/** O que muda, em palavras: "→ pago", "valor R$ 10,00 → R$ 12,00". */
+function changeText(r: ImportRow, t?: { amountCents: number; type: string; category: string; status: string }): string {
+  if (!t || r.action === 'apagar') return '';
+  const c = r.change ?? {};
+  const out: string[] = [];
+  if (c.amountCents && c.amountCents !== t.amountCents) out.push(`valor → ${formatBRL(c.amountCents)}`);
+  if (c.type && c.type !== t.type) out.push(c.type === 'income' ? '→ entrada' : '→ gasto');
+  if (c.category && c.category !== t.category) out.push(`→ ${c.category}`);
+  if (c.status && c.status !== t.status) out.push(`→ ${STATUS(c.type ?? t.type, c.status)}`);
+  if (!out.length) out.push(c.status === 'done' ? 'já está pago' : 'nada muda');
+  return ' · ' + out.join(' · ');
+}
+
+function summary(c: { novo: number; pagar: number; editar: number; apagar: number }): string {
+  if (!c.pagar && !c.editar && !c.apagar) return c.novo ? `${c.novo} ${c.novo === 1 ? 'lançamento importado' : 'lançamentos importados'}` : '';
+  const parts = [
+    c.novo && `${c.novo} ${c.novo === 1 ? 'novo' : 'novos'}`,
+    c.pagar && `${c.pagar} ${c.pagar === 1 ? 'pago' : 'pagos'}`,
+    c.editar && `${c.editar} ${c.editar === 1 ? 'editado' : 'editados'}`,
+    c.apagar && `${c.apagar} ${c.apagar === 1 ? 'apagado' : 'apagados'}`,
+  ].filter(Boolean);
+  return parts.join(', ');
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

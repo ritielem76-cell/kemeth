@@ -590,3 +590,7 @@ details[open] > summary::before { transform: rotate(90deg); }
 .focus2 .other-time .row .input { width: 96px; font-size: 22px; text-align: center; }
 .focus2 .other-time .row .btn { flex: 1; min-height: 56px; font-size: 19px; }
 .focus2 .dur.big .btn.wide { min-height: 64px; font-size: 21px; }
+.action-counts { grid-template-columns: repeat(4, 1fr) !important; }
+.action-counts .value { font-size: 22px; }
+.seg-mini { display: flex; gap: 6px; }
+.seg-mini .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: transparent; }

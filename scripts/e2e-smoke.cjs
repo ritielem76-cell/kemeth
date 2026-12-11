@@ -344,6 +344,23 @@ const URL = process.env.KEMETH_URL || 'http://localhost:4173/';
   await page.getByRole('button', { name: 'Marcar Conta de luz como pago' }).click();
   await page.waitForSelector('text=R$ 1.204,20');
 
+  step('Importar com ações: novo, editar, apagar, e um "não encontrado"');
+  await page.getByRole('button', { name: 'Importar planilha' }).first().click();
+  await sheet().getByPlaceholder('Cole a resposta inteira').fill(
+    'KEMETH-FINANCAS\nação | data | descrição | valor | tipo | categoria | situação\n' +
+      `apagar | ${hoje} |  farmácia  | | | |\n` +
+      `editar | ${hoje} | MERCADO | 50,00 | | |\n` +
+      `novo | ${hoje} | Padaria | 12,50 | gasto | Alimentação | pago\n` +
+      `pagar | ${hoje} | Gás | 80,00 | gasto | Contas da casa |\nFIM`,
+  );
+  await sheet().getByRole('button', { name: 'Ver a prévia' }).click();
+  await sheet().getByText('Não encontrados', { exact: true }).waitFor();
+  await page.waitForTimeout(300);
+  await shot('19b-importar-acoes');
+  await sheet().getByRole('button', { name: 'Aplicar 3 mudanças' }).click();
+  await page.waitForSelector('text=1 novo, 1 editado, 1 apagado');
+  await page.waitForSelector('text=R$ 1.207,60'); // 1.204,20 + 20,00 − 4,10 − 12,50
+
   step('Foco: o tempo acaba (sino), tarefa rápida no mesmo ambiente, Concluí → próxima');
   await page.goto('about:blank'); // uma aba do Kemeth por vez (cada aba de teste tem o seu relógio)
   const p2 = await ctx.newPage();

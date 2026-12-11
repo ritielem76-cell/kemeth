@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { KemethDB } from '../src/db/db';
-import { applyImport, deleteImports, markDuplicates, parseImport, previewImport, rowsToImport } from '../src/lib/importTx';
+import { applyImport, countActions, deleteImports, markDuplicates, parseImport, prepareImport, previewImport, rowsToImport, undoImport } from '../src/lib/importTx';
 import { monthSummary } from '../src/lib/finance';
 import type { Transaction } from '../src/db/types';
 
@@ -81,9 +81,9 @@ describe('lotes de importação', () => {
   it('apagar um lote remove só o que veio dele; o que foi registrado à mão fica', async () => {
     const db = new KemethDB('imp-' + Math.random());
     await db.transactions.add({ type: 'expense', status: 'done', amountCents: 100, date: '2026-12-02', description: 'à mão', category: 'Outros', createdAt: 1 });
-    const rows = rowsToImport(markDuplicates(parseImport(reply).rows, []), true);
-    const a = (await applyImport(db, rows))!;
-    const b = (await applyImport(db, rows))!; // importou duas vezes
+    const rows = markDuplicates(parseImport(reply).rows, []);
+    const a = (await applyImport(db, rows, true, '2026-12-05')).importId!;
+    const b = (await applyImport(db, rows, true, '2026-12-05')).importId!; // importou duas vezes
     expect(await db.transactions.count()).toBe(11);
     expect((await db.imports.get(a))!.count).toBe(5);
 
@@ -98,11 +98,83 @@ describe('lotes de importação', () => {
 
   it('depois de importar, dezembro mostra saldo, contas e sobra pelas regras', async () => {
     const db = new KemethDB('imp2-' + Math.random());
-    await applyImport(db, rowsToImport(markDuplicates(parseImport(reply).rows, []), true));
+    await applyImport(db, markDuplicates(parseImport(reply).rows, []), true, '2026-12-05');
     const s = monthSummary(await db.transactions.toArray(), [], '2026-12-05');
     expect(s.availableCents).toBe(123456 - 4590);
     expect(s.toPayCents).toBe(402300);
     expect(s.expectedIncomeCents).toBe(30000);
     expect(s.leftoverCents).toBe(123456 - 4590 + 30000 - 402300);
+  });
+});
+
+describe('ações: novo, pagar, editar, apagar', () => {
+  const today = '2026-12-05';
+  async function setup() {
+    const db = new KemethDB('act-' + Math.random());
+    await applyImport(db, prepareImport(parseImport(reply).rows, []), true, today);
+    await db.transactions.add({ type: 'expense', status: 'planned', amountCents: 9900, date: '2026-12-15', description: 'Internet', category: 'Contas da casa', createdAt: 1 });
+    return db;
+  }
+  const block = (lines: string) => `KEMETH-FINANCAS\nação | data | descrição | valor | tipo | categoria | situação\n${lines}\nFIM`;
+
+  it('lê 7 colunas; 6 colunas continuam sendo "novo"', () => {
+    const r = parseImport(block('novo | 2026-12-06 | Padaria | 12,50 | gasto | Alimentação | pago\npagar | 2026-12-10 |  aluguel  | | | |\nexcluir | 2026-12-02 | Mercado | | | |')).rows;
+    expect(r.map((x) => x.action)).toEqual(['novo', 'pagar', 'apagar']);
+    expect(r[0]).toMatchObject({ description: 'Padaria', amountCents: 1250, category: 'Alimentação' });
+    expect(r[1].problem).toBeUndefined();
+    expect(parseImport(reply).rows.every((x) => x.action === 'novo')).toBe(true);
+    // sem cabeçalho: a palavra da ação basta
+    expect(parseImport('KEMETH-FINANCAS\napagar | 2026-12-02 | Mercado | | | |\nFIM').rows[0].action).toBe('apagar');
+    expect(parseImport(block('xpto | 2026-12-02 | Mercado | 1 | gasto | Outros | pago')).rows[0].problem).toMatch(/desconhecida/);
+  });
+
+  it('pagar, editar e apagar acham pela data + descrição (sem diferença de maiúsculas e espaços)', async () => {
+    const db = await setup();
+    const rows = prepareImport(
+      parseImport(
+        block(
+          [
+            'pagar | 2026-12-10 |   ALUGUEL  | 4100,00 | | |', // valor diferente: atualiza
+            'editar | 2026-12-20 | freela | 350,00 | | | ',
+            'apagar | 2026-12-02 | mercado | | | |',
+            'pagar | 2026-12-15 | Internet | | | |', // data futura: paga hoje, vencimento guardado
+            'novo | 2026-12-06 | Padaria | 12,50 | gasto | Alimentação | pago',
+          ].join('\n'),
+        ),
+      ).rows,
+      await db.transactions.toArray(),
+    );
+    expect(countActions(rows, true)).toEqual({ novo: 1, pagar: 2, editar: 1, apagar: 1, naoEncontrado: 0 });
+    const before = await db.transactions.toArray();
+    const res = await applyImport(db, rows, true, today);
+    const all = await db.transactions.toArray();
+    const by = (d: string) => all.find((t) => t.description === d);
+    expect(by('Aluguel')).toMatchObject({ status: 'done', amountCents: 410000, date: '2026-12-05', dueDate: '2026-12-10' });
+    expect(by('Freela')).toMatchObject({ amountCents: 35000, status: 'planned' });
+    expect(by('Mercado')).toBeUndefined();
+    expect(by('Internet')).toMatchObject({ status: 'done', date: today, dueDate: '2026-12-15' });
+    expect(by('Padaria')).toMatchObject({ importId: res.importId });
+
+    await undoImport(db, res); // desfazer devolve tudo como estava
+    const back = await db.transactions.toArray();
+    expect(back.sort((a, b) => a.id! - b.id!)).toEqual(before.sort((a, b) => a.id! - b.id!));
+  });
+
+  it('não encontrado: aparece na prévia; só vira lançamento se ela escolher', async () => {
+    const db = await setup();
+    let rows = prepareImport(parseImport(block('pagar | 2026-12-11 | Gás | 80,00 | gasto | Contas da casa |\napagar | 2026-12-11 | Nada | | | |')).rows, await db.transactions.toArray());
+    expect(countActions(rows, true)).toMatchObject({ novo: 0, pagar: 0, apagar: 0, naoEncontrado: 2 });
+    const n = await db.transactions.count();
+    await applyImport(db, rows, true, today);
+    expect(await db.transactions.count()).toBe(n);
+    rows = rows.map((r) => ({ ...r, createIfMissing: true }));
+    expect(countActions(rows, true).novo).toBe(1); // apagar não tem o que criar
+    await applyImport(db, rows, true, today);
+    expect((await db.transactions.toArray()).find((t) => t.description === 'Gás')).toMatchObject({ status: 'done', amountCents: 8000 });
+  });
+
+  it('pagar e apagar sem data não adivinham: ficam de fora com o motivo', () => {
+    const r = parseImport(block('apagar |  | Mercado | | | |')).rows[0];
+    expect(r.problem).toMatch(/data/);
   });
 });
