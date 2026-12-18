@@ -1,4 +1,4 @@
-import type { ISODate, Transaction, TxStatus, TxType } from '../db/types';
+import type { ImportBatch, ISODate, Transaction, TxStatus, TxType } from '../db/types';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../db/types';
 import type { KemethDB } from '../db/db';
 import { parseBRL } from './money';
@@ -291,6 +291,8 @@ export interface ApplyResult {
   importId?: number;
   /** Como estavam os lançamentos alterados ou apagados (para desfazer). */
   before: Transaction[];
+  /** Lotes apagados por "substituir tudo" (para desfazer). */
+  beforeImports?: ImportBatch[];
   counts: ActionCounts;
 }
 
@@ -298,13 +300,21 @@ export interface ApplyResult {
  * Aplica tudo numa transação só: cria os novos como um lote e muda/apaga os encontrados.
  * Devolve o necessário para desfazer.
  */
-export async function applyImport(db: KemethDB, rows: ImportRow[], skipDuplicates: boolean, today: ISODate): Promise<ApplyResult> {
+export async function applyImport(db: KemethDB, rows: ImportRow[], skipDuplicates: boolean, today: ISODate, replaceAll = false): Promise<ApplyResult> {
   const create = rowsToImport(rows, skipDuplicates);
-  const changes = rowsToChange(rows);
+  const changes = replaceAll ? [] : rowsToChange(rows);
   const counts = countActions(rows, skipDuplicates);
   return db.transaction('rw', db.transactions, db.imports, async () => {
     const now = Date.now();
     const before = new Map<number, Transaction>();
+    let beforeImports: ImportBatch[] | undefined;
+    if (replaceAll) {
+      // substituir tudo: apaga todos os lançamentos (importados e à mão) e os lotes; guarda para desfazer
+      for (const t of await db.transactions.toArray()) before.set(t.id!, t);
+      beforeImports = await db.imports.toArray();
+      await db.transactions.clear();
+      await db.imports.clear();
+    }
     for (const r of changes) {
       const t = await db.transactions.get(r.target!);
       if (!t) continue;
@@ -336,7 +346,7 @@ export async function applyImport(db: KemethDB, rows: ImportRow[], skipDuplicate
         }),
       );
     }
-    return { importId, before: [...before.values()], counts };
+    return { importId, before: [...before.values()], beforeImports, counts };
   });
 }
 
@@ -345,6 +355,7 @@ export async function undoImport(db: KemethDB, res: ApplyResult) {
   await db.transaction('rw', db.transactions, db.imports, async () => {
     if (res.importId != null) await deleteImports(db, [res.importId]);
     if (res.before.length) await db.transactions.bulkPut(res.before);
+    if (res.beforeImports?.length) await db.imports.bulkPut(res.beforeImports);
   });
 }
 

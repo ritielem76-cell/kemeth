@@ -178,3 +178,19 @@ describe('ações: novo, pagar, editar, apagar', () => {
     expect(r.problem).toMatch(/data/);
   });
 });
+
+describe('substituir tudo', () => {
+  it('apaga todos os lançamentos (importados e à mão), grava só os da planilha, e desfaz', async () => {
+    const db = new KemethDB('rep-' + Math.random());
+    await db.transactions.add({ type: 'expense', status: 'done', amountCents: 100, date: '2026-12-02', description: 'à mão', category: 'Outros', createdAt: 1 });
+    await applyImport(db, prepareImport(parseImport(reply).rows, []), true, '2026-12-05');
+    const before = (await db.transactions.toArray()).length;
+    const res = await applyImport(db, prepareImport(parseImport(reply).rows, []), true, '2026-12-05', true);
+    expect(await db.transactions.count()).toBe(5);
+    expect(await db.imports.count()).toBe(1);
+    expect((await db.transactions.toArray()).every((t) => t.importId === res.importId)).toBe(true);
+    await undoImport(db, res);
+    expect(await db.transactions.count()).toBe(before);
+    expect(await db.imports.count()).toBe(1);
+  });
+});

@@ -35,6 +35,9 @@ export function ImportTxSheet() {
   const [paste, setPaste] = useState('');
   const [rows, setRows] = useState<ImportRow[] | null>(null);
   const [skipDup, setSkipDup] = useState(true);
+  const [replaceAll, setReplaceAll] = useState(false);
+  // substituir tudo: o que está no Kemeth vai sair, então nada é "repetido" nem "encontrado"
+  const base = () => (replaceAll ? [] : (existing ?? []));
   const [error, setError] = useState('');
 
   async function copy() {
@@ -58,17 +61,19 @@ export function ImportTxSheet() {
     const p = parseImport(paste);
     if (!p.found) return setError('Não encontrei a linha “KEMETH-FINANCAS”. Cole a resposta inteira do Claude, com o bloco até “FIM”.');
     if (!p.rows.length) return setError('O bloco está vazio: não há linhas entre “KEMETH-FINANCAS” e “FIM”.');
-    setRows(prepareImport(p.rows, existing ?? []));
+    setRows(prepareImport(p.rows, base()));
   }
 
   const set = (k: number, patch: Partial<ImportRow>) => setRows((rs) => rs && rs.map((r) => (r.key === k ? { ...r, ...patch } : r)));
   // ao ganhar um dia, a linha pode virar duplicada: recalcula
   const setDate = (k: number, date: string) =>
-    setRows((rs) => rs && prepareImport(rs.map((r) => (r.key === k ? { ...r, date: date || undefined } : r)), existing ?? []));
+    setRows((rs) => rs && prepareImport(rs.map((r) => (r.key === k ? { ...r, date: date || undefined } : r)), base()));
 
   async function doImport() {
     if (!rows) return;
-    const res = await applyImport(db, rows, skipDup, today);
+    const n = existing?.length ?? 0;
+    if (replaceAll && n && !window.confirm(`Apagar os ${n} lançamentos que estão no Kemeth hoje (inclusive os registrados à mão) e gravar só os da planilha?\n\nDá para desfazer logo depois, no aviso que aparece.`)) return;
+    const res = await applyImport(db, rows, skipDup, today, replaceAll);
     close();
     const text = summary(res.counts);
     if (text) toast({ text: text + '.', undo: () => void undoImport(db, res) });
@@ -109,6 +114,20 @@ export function ImportTxSheet() {
     <Sheet title="Importar planilha" onClose={close}>
       <div className="form">
         <p className="muted" style={{ margin: 0 }}>Prévia. Nada foi gravado ainda.</p>
+
+        {!!existing?.length && (
+          <section className={replaceAll ? 'notice-block' : ''}>
+            <Switch
+              label="Apagar todos os lançamentos antes"
+              hint={replaceAll ? `Os ${existing.length} lançamentos de hoje saem, inclusive os registrados à mão. Ficam só os da planilha.` : 'Desligado: a planilha se soma ao que já está no Kemeth.'}
+              checked={replaceAll}
+              onChange={(on) => {
+                setReplaceAll(on);
+                setRows((rs) => rs && prepareImport(rs, on ? [] : existing));
+              }}
+            />
+          </section>
+        )}
 
         <section aria-label="Resumo das ações" className="figures action-counts">
           <div><div className="label">Novos</div><div className="value">{counts.novo}</div></div>
